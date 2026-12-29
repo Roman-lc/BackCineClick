@@ -145,7 +145,7 @@ El flujo es `Cliente → Controller → Service → Repository → Base de datos
 | Compras (admin) | 🔒 `GET /api/admin/compras` · 🔒 `GET /api/admin/compras/{id}` |
 | Métricas | 🔒 `GET /api/admin/metricas?desde=&hasta=&cineId=` |
 | Entradas | 🔒 `POST /api/entradas/{codigo}/validar` |
-| Demo | `GET /api/demo/estado` |
+| Demo | `GET /api/demo/estado` · `GET /api/demo/mails` · 👤 `POST /api/demo/compras/{id}/comprobante` |
 
 Detalles de los endpoints nuevos:
 
@@ -158,6 +158,7 @@ Detalles de los endpoints nuevos:
 - **`GET /api/admin/metricas`** junta en un JSON todos los bloques del panel (resumen contra el período anterior, próximas funciones, ranking, conversión, por cine, franjas, promociones, tipos de entrada y asistencia). Las definiciones están en `MetricasService`: una venta es una compra confirmada; ingresos y entradas van por fecha de compra; la ocupación, por fecha de función y ponderada por capacidad.
 - **`POST /api/entradas/{codigo}/validar`** `{ "cineId": 1 }`: ver "Validación de entradas".
 
+- **`POST /api/demo/compras/{id}/comprobante`** `{ email }`: manda el comprobante de una compra pagada a la dirección que escribe el visitante, porque las cuentas de prueba no reciben mails. Solo lo puede pedir quien hizo la compra (ni siquiera un administrador), la dirección no se guarda y hay un límite de 5 envíos por IP cada 15 minutos, además de los topes diarios. Si el mail no puede salir responde `503`. `GET /api/demo/mails` `{ activos }` dice si se pueden mandar, para que el front no lo ofrezca en vano.
 - **`GET /api/demo/estado`** `{ lista, siembra }`: lo consulta la pantalla de carga del frontend. `lista` es `false` si no hay datos de demo, y `siembra` cambia cada vez que se vuelven a crear los datos.
 
 Los `DELETE` de cines, salas, películas, funciones y promociones borran el registro solo si no tiene datos asociados. Si los tiene, responden `409` con lo asociado en `detalles` y lo que corresponde es desactivarlo (`PATCH .../estado` con `{"activo": false}`) o, en una función, cancelarla.
@@ -263,7 +264,7 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 71 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). Los mails se prueban contra un mock de `EmailService` o un Brevo simulado (`EmailTests`), así que no se manda ningún correo real.
+Son 72 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). Los mails se prueban contra un mock de `EmailService` o un Brevo simulado (`EmailTests`), así que no se manda ningún correo real.
 
 ## Limitaciones conocidas
 

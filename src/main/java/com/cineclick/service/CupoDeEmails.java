@@ -37,11 +37,7 @@ public class CupoDeEmails {
     }
 
     public synchronized Optional<MotivoSinEnvio> revisar(String destino) {
-        if (!hoy().equals(dia)) {
-            dia = hoy();
-            enviadosHoy = 0;
-            porDestino.clear();
-        }
+        reiniciarSiCambioElDia();
         if (esDeEjemplo(destino)) {
             return Optional.of(MotivoSinEnvio.CUENTA_DE_EJEMPLO);
         }
@@ -52,6 +48,19 @@ public class CupoDeEmails {
             return Optional.of(MotivoSinEnvio.CUPO_POR_DESTINO);
         }
         return Optional.empty();
+    }
+
+    public synchronized boolean quedaPorHoy() {
+        reiniciarSiCambioElDia();
+        return enviadosHoy < maximoPorDia;
+    }
+
+    private void reiniciarSiCambioElDia() {
+        if (!hoy().equals(dia)) {
+            dia = hoy();
+            enviadosHoy = 0;
+            porDestino.clear();
+        }
     }
 
     /** Cuenta un envio. Los fallidos tambien cuentan, para no insistir contra un servicio caido. */
