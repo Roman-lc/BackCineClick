@@ -28,8 +28,8 @@ public class AuthController {
     private final SesionService sesionService;
 
     @PostMapping("/login")
-    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO dto) {
-        return authService.login(dto);
+    public LoginResponseDTO login(@Valid @RequestBody LoginRequestDTO dto, HttpServletRequest request) {
+        return authService.login(dto, request);
     }
 
     @GetMapping("/sesion")

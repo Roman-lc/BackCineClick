@@ -25,6 +25,10 @@ public interface SesionRepository extends JpaRepository<Sesion, Long> {
     void borrarPorUsuario(Long usuarioId);
 
     @Modifying
+    @Query("delete from Sesion s where s.usuario.id = :usuarioId and s.tokenHash <> :tokenHash")
+    void borrarOtras(Long usuarioId, String tokenHash);
+
+    @Modifying
     @Query("delete from Sesion s where s.expiraEn <= :ahora")
     void borrarVencidas(LocalDateTime ahora);
 }

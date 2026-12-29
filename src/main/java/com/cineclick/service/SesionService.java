@@ -8,14 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Optional;
 
 // El token es un valor al azar, no lleva datos adentro. Como las sesiones viven en la misma base que los usuarios,
@@ -23,8 +17,6 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class SesionService {
-
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final SesionRepository sesionRepository;
     private final Clock reloj;
@@ -37,13 +29,11 @@ public class SesionService {
         LocalDateTime ahora = LocalDateTime.now(reloj);
         sesionRepository.borrarVencidas(ahora);
 
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String token = TokensSeguros.generar();
 
         Sesion sesion = new Sesion();
         sesion.setUsuario(usuario);
-        sesion.setTokenHash(hash(token));
+        sesion.setTokenHash(TokensSeguros.hash(token));
         sesion.setExpiraEn(ahora.plusHours(duracionHoras));
         sesionRepository.save(sesion);
         return token;
@@ -51,12 +41,12 @@ public class SesionService {
 
     @Transactional(readOnly = true)
     public Optional<Long> usuarioDe(String token) {
-        return sesionRepository.buscarUsuarioVigente(hash(token), LocalDateTime.now(reloj));
+        return sesionRepository.buscarUsuarioVigente(TokensSeguros.hash(token), LocalDateTime.now(reloj));
     }
 
     @Transactional
     public void cerrar(String token) {
-        sesionRepository.borrarPorToken(hash(token));
+        sesionRepository.borrarPorToken(TokensSeguros.hash(token));
     }
 
     @Transactional
@@ -64,11 +54,9 @@ public class SesionService {
         sesionRepository.borrarPorUsuario(usuarioId);
     }
 
-    private static String hash(String token) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    // Al cambiar la contraseña queda abierta solo la sesion desde la que se cambio
+    @Transactional
+    public void cerrarOtras(Long usuarioId, String tokenActual) {
+        sesionRepository.borrarOtras(usuarioId, tokenActual == null ? "" : TokensSeguros.hash(tokenActual));
     }
 }
