@@ -621,6 +621,28 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void lasCuentasDePruebaNoSePuedenCambiarNiEliminar() {
+        String email = "ana@cineclick.com";
+        crearCliente(email);
+        Long id = usuarioIdDe(email);
+
+        ResponseEntity<ErrorResponseDTO> clave = comoUsuario(id, HttpMethod.PUT, "/api/usuarios/me/contrasena",
+            Map.of("actual", PASSWORD_PRUEBA, "nueva", "nueva1234"), ErrorResponseDTO.class);
+        ResponseEntity<ErrorResponseDTO> cambioEmail = comoUsuario(id, HttpMethod.POST, "/api/usuarios/me/email",
+            Map.of("email", "otra-ana@mail.com", "contrasena", PASSWORD_PRUEBA), ErrorResponseDTO.class);
+        ResponseEntity<ErrorResponseDTO> eliminar = comoUsuario(id, HttpMethod.DELETE, "/api/usuarios/me",
+            Map.of("contrasena", PASSWORD_PRUEBA), ErrorResponseDTO.class);
+        restTemplate.postForEntity(url("/api/auth/recuperar"), Map.of("email", email), Map.class);
+
+        assertThat(List.of(clave, cambioEmail, eliminar)).allSatisfy(r -> {
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody().mensaje()).startsWith("Esta es una cuenta de prueba compartida");
+        });
+        assertThat(estadoDelLogin(email, PASSWORD_PRUEBA)).isEqualTo(HttpStatus.OK);
+        verify(emailService, never()).enviar(eq(email), anyString(), anyString());
+    }
+
+    @Test
     void laUltimaCuentaAdminNoSePuedeEliminar() {
         assertThat(usuarioRepository.countByRolAndActivoTrue(com.cineclick.model.RolUsuario.ADMIN)).isEqualTo(1);
 

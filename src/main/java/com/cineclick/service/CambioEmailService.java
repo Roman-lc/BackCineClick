@@ -32,6 +32,7 @@ public class CambioEmailService {
 
     private final SesionUsuario sesion;
     private final VerificadorDeContrasena verificador;
+    private final ProteccionCuentasDemo proteccionDemo;
     private final CuentaService cuentaService;
     private final UsuarioRepository usuarioRepository;
     private final TokenCambioEmailRepository tokenRepository;
@@ -45,6 +46,7 @@ public class CambioEmailService {
     @Transactional
     public CuentaResponseDTO iniciar(String email, String contrasena, HttpServletRequest request) {
         Usuario usuario = sesion.actual(request);
+        proteccionDemo.verificar(usuario);
         String nuevo = email.trim().toLowerCase(Locale.ROOT);
         if (nuevo.equalsIgnoreCase(usuario.getEmail())) {
             throw new CampoInvalidoException("email", "Ese ya es el email de tu cuenta");

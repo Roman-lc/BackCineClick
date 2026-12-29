@@ -32,6 +32,7 @@ public class RecuperacionPasswordService {
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
     private final LimitadorDeIntentos limitador;
+    private final ProteccionCuentasDemo proteccionDemo;
     private final Clock reloj;
 
     @Value("${cineclick.frontend.url:http://localhost:5173}")
@@ -42,6 +43,7 @@ public class RecuperacionPasswordService {
         limitador.verificarYRegistrar(LimitadorDeIntentos.clave("recuperar", email, request), MAXIMO_PEDIDOS, VENTANA_PEDIDOS);
         usuarioRepository.findByEmailIgnoreCase(email.trim())
             .filter(Usuario::isActivo)
+            .filter(usuario -> !proteccionDemo.esDemo(usuario))
             .ifPresent(this::generarYEnviar);
     }
 

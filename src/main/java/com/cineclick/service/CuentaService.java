@@ -38,6 +38,7 @@ public class CuentaService {
 
     private final SesionUsuario sesion;
     private final VerificadorDeContrasena verificador;
+    private final ProteccionCuentasDemo proteccionDemo;
     private final UsuarioRepository usuarioRepository;
     private final ClienteRepository clienteRepository;
     private final ClienteService clienteService;
@@ -70,6 +71,7 @@ public class CuentaService {
     @Transactional
     public CuentaResponseDTO cambiarContrasena(String actual, String nueva, HttpServletRequest request) {
         Usuario usuario = sesion.actual(request);
+        proteccionDemo.verificar(usuario);
         verificador.verificar(usuario, actual, "actual", request);
         if (passwordEncoder.matches(nueva, usuario.getPassword())) {
             throw new CampoInvalidoException("nueva", "La contraseña nueva tiene que ser distinta de la actual");
@@ -94,6 +96,7 @@ public class CuentaService {
         if (usuario.getRol() == RolUsuario.ADMIN && usuarioRepository.countByRolAndActivoTrue(RolUsuario.ADMIN) <= 1) {
             throw new ReglaNegocioException("No podés eliminar la última cuenta de administrador");
         }
+        proteccionDemo.verificar(usuario);
 
         String emailOriginal = usuario.getEmail();
         String emailAnonimo = "eliminado-" + usuario.getId() + "@cineclick.invalid";
