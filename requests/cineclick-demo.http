@@ -8,14 +8,14 @@
 # cine 1 = Abasto, 2 = Recoleta, 3 = Palermo, 4 = Nunez.
 
 @base = http://localhost:8080
-@admin = 1
 @hoy = {{$datetime "YYYY-MM-DD"}}
 @manana = {{$datetime "YYYY-MM-DD" 1 d}}
 
 
 # ---------- Auth ----------
 
-### Login con el admin
+### Login con el admin (correrlo primero: su token se usa en los requests de administracion)
+# @name admin
 POST {{base}}/api/auth/login
 Content-Type: application/json
 
@@ -28,11 +28,110 @@ Content-Type: application/json
 
 { "email": "sofia@cineclick.com", "password": "sofia123" }
 
-### Password incorrecta -> 401
+### Password incorrecta -> 401 "El email o la contraseña no son correctos" (el mismo mensaje si el email no existe).
+# Al sexto intento fallido en 15 minutos con el mismo email -> 429 "Demasiados intentos. Probá de nuevo en N minutos"
 POST {{base}}/api/auth/login
 Content-Type: application/json
 
 { "email": "admin@cineclick.com", "password": "cualquiera" }
+
+
+# ---------- Recuperacion de contraseña ----------
+# El token llega solo por correo (en la base se guarda su hash). Para probar a mano: pedir el enlace, copiar el token
+# del correo que le llega a la cuenta (o del enlace /restablecer?token=...) y pegarlo en @token.
+
+@token = PEGAR_ACA_EL_TOKEN_DEL_CORREO
+
+### Pedir el enlace -> 202. Con un email que no existe responde exactamente lo mismo (y no manda nada)
+POST {{base}}/api/auth/recuperar
+Content-Type: application/json
+
+{ "email": "sofia@cineclick.com" }
+
+### Validar el token -> 204 si sirve; 404 "Este enlace venció o ya se usó"
+GET {{base}}/api/auth/recuperar/{{token}}
+
+### Cambiar la contraseña -> 200 { mensaje, email }. Con el mismo token otra vez -> 404
+POST {{base}}/api/auth/restablecer
+Content-Type: application/json
+
+{ "token": "{{token}}", "password": "nueva1234" }
+
+### Contraseña sin numero -> 400 con el detalle en "detalles"
+POST {{base}}/api/auth/restablecer
+Content-Type: application/json
+
+{ "token": "{{token}}", "password": "sololetras" }
+
+
+# ---------- Mi cuenta (/api/usuarios/me) ----------
+# Opera sobre el usuario del token: aca, Sofia (sale del login de arriba, "# @name sofia").
+
+@tokenEmail = PEGAR_ACA_EL_TOKEN_DEL_CORREO_DE_CAMBIO_DE_EMAIL
+
+### Ver la cuenta
+GET {{base}}/api/usuarios/me
+Authorization: Bearer {{sofia.response.body.$.token}}
+
+### Sin sesion -> 401
+GET {{base}}/api/usuarios/me
+
+### Modificar los datos personales (los de cliente con las mismas reglas que el registro)
+PATCH {{base}}/api/usuarios/me
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "nombre": "Sofía", "apellido": "Gómez", "telefono": "11 4000 1000", "fechaNacimiento": "1995-03-10", "genero": "FEMENINO", "cinePreferidoId": 3 }
+
+### Pedir el cambio de email -> 202 con emailPendiente. Se aplica recien al confirmar con el token del correo
+POST {{base}}/api/usuarios/me/email
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "email": "sofia.nueva@correo.example", "contrasena": "sofia123" }
+
+### Reenviar el enlace
+POST {{base}}/api/usuarios/me/email/reenviar
+Authorization: Bearer {{sofia.response.body.$.token}}
+
+### Confirmar el cambio -> 200 con el email nuevo (404 si vencio o ya se uso)
+POST {{base}}/api/usuarios/me/email/confirmar
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "token": "{{tokenEmail}}" }
+
+### Cancelar el cambio pendiente
+DELETE {{base}}/api/usuarios/me/email
+Authorization: Bearer {{sofia.response.body.$.token}}
+
+### Cambiar la contraseña con la actual incorrecta -> 400 en "actual"
+PUT {{base}}/api/usuarios/me/contrasena
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "actual": "cualquiera1", "nueva": "nueva1234" }
+
+### Recibir novedades (se guarda al tocar el interruptor)
+PATCH {{base}}/api/usuarios/me/comunicaciones
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "recibirNovedades": true }
+
+### Descargar mis datos (JSON sin contraseña; del pago solo marca y ultimos 4)
+POST {{base}}/api/usuarios/me/exportar
+Authorization: Bearer {{sofia.response.body.$.token}}
+Content-Type: application/json
+
+{ "contrasena": "sofia123" }
+
+### Eliminar la cuenta del admin -> 400 "No podés eliminar la última cuenta de administrador"
+DELETE {{base}}/api/usuarios/me
+Authorization: Bearer {{admin.response.body.$.token}}
+Content-Type: application/json
+
+{ "contrasena": "admin123" }
 
 
 # ---------- Catalogo (publico) ----------
@@ -69,13 +168,13 @@ GET {{base}}/api/funciones/{{funcionesManana.response.body.$[0].id}}/combinables
 
 # ---------- Promociones ----------
 
-### Vigentes (publico). Con X-Usuario-Id de un cliente dice si la puede usar y por que no
+### Vigentes (publico). Con la sesion de un cliente dice si la puede usar y por que no
 GET {{base}}/api/promociones/vigentes
-X-Usuario-Id: 2
+Authorization: Bearer {{sofia.response.body.$.token}}
 
 ### Todas, con su estado y usos (admin)
 GET {{base}}/api/promociones
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 
 # ---------- Compra completa con BIENVENIDA (Sofia) ----------
@@ -84,6 +183,7 @@ X-Usuario-Id: {{admin}}
 # (si alguna de las dos butacas ya estaba vendida responde 409: usar otros ids de la lista con "disponible": true)
 # @name reserva
 POST {{base}}/api/compras
+Authorization: Bearer {{sofia.response.body.$.token}}
 Content-Type: application/json
 
 {
@@ -96,10 +196,11 @@ Content-Type: application/json
 
 ### Otra vez las mismas butacas -> 409
 POST {{base}}/api/compras
+Authorization: Bearer {{sofia.response.body.$.token}}
 Content-Type: application/json
 
 {
-  "clienteId": 1,
+  "clienteId": {{sofia.response.body.$.clienteId}},
   "funcionId": {{funcionesManana.response.body.$[0].id}},
   "butacasIds": [{{butacas.response.body.$[0].id}}],
   "entradas": [{ "tipo": "GENERAL", "cantidad": 1 }]
@@ -107,12 +208,14 @@ Content-Type: application/json
 
 ### Pago rechazado (la tarjeta terminada en 0002 siempre se rechaza; se puede reintentar)
 POST {{base}}/api/compras/{{reserva.response.body.$.id}}/pagos
+Authorization: Bearer {{sofia.response.body.$.token}}
 Content-Type: application/json
 
 { "metodoPago": "TARJETA_CREDITO", "marca": "Visa", "ultimos4": "0002", "aceptaTerminos": true }
 
 ### Pagar
 POST {{base}}/api/compras/{{reserva.response.body.$.id}}/pagos
+Authorization: Bearer {{sofia.response.body.$.token}}
 Content-Type: application/json
 
 { "metodoPago": "TARJETA_CREDITO", "marca": "Visa", "ultimos4": "1111", "aceptaTerminos": true }
@@ -120,9 +223,11 @@ Content-Type: application/json
 ### Ver la compra (CONFIRMADA, con el descuento en la primera entrada)
 # @name compraSofia
 GET {{base}}/api/compras/{{reserva.response.body.$.id}}
+Authorization: Bearer {{sofia.response.body.$.token}}
 
 ### Compras de Sofia
 GET {{base}}/api/clientes/{{sofia.response.body.$.clienteId}}/compras
+Authorization: Bearer {{sofia.response.body.$.token}}
 
 
 # ---------- Arrepentimiento y soporte (publicos) ----------
@@ -165,51 +270,51 @@ Content-Type: application/json
 { "nombre": "A", "email": "mal", "motivo": "OTRO", "mensaje": "corto" }
 
 
-# ---------- Administracion (X-Usuario-Id de un admin) ----------
+# ---------- Administracion (token de un admin) ----------
 
-### Sin el encabezado -> 403
+### Sin el token -> 401
 GET {{base}}/api/admin/compras
 
 ### Compras de hoy en Abasto, confirmadas, de a 5
 # @name comprasHoy
 GET {{base}}/api/admin/compras?cineId=1&estado=CONFIRMADA&desde={{hoy}}&tamano=5
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Buscar por email (parcial) o por codigo de entrada (con o sin guion)
 GET {{base}}/api/admin/compras?email=ana@
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Detalle de una compra: funcion, entradas, pago, promocion, arrepentimiento y soporte
 # @name detalle
 GET {{base}}/api/admin/compras/{{compraSofia.response.body.$.id}}
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Metricas de los ultimos dias
 GET {{base}}/api/admin/metricas?desde={{$datetime "YYYY-MM-DD" -7 d}}&hasta={{hoy}}
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Solicitudes de arrepentimiento (la de Ana quedo FUERA_DE_PLAZO, para revisar)
 # @name arrepentimientos
 GET {{base}}/api/admin/arrepentimientos
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Rechazar la primera de la lista (si esta FUERA_DE_PLAZO; si no, 400)
 PATCH {{base}}/api/admin/arrepentimientos/{{arrepentimientos.response.body.$[0].id}}/rechazar
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Consultas de soporte abiertas
 # @name consultas
 GET {{base}}/api/admin/soporte?estado=ABIERTA
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Marcar como resuelta la primera
 PATCH {{base}}/api/admin/soporte/{{consultas.response.body.$[0].id}}/resolver
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ### Crear una funcion con un horario que no termina en 0 o 5 -> 400
 POST {{base}}/api/funciones
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 {
   "peliculaId": {{funcionesManana.response.body.$[0].peliculaId}},
@@ -223,7 +328,7 @@ X-Usuario-Id: {{admin}}
 ### Crear una promocion (admin)
 POST {{base}}/api/promociones
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 {
   "codigo": "FINDE15",
@@ -250,32 +355,32 @@ X-Usuario-Id: {{admin}}
 ### Una entrada de hoy en Abasto: VALIDA si su funcion esta en la ventana; si no, FUERA_DE_HORARIO
 # @name detalleHoy
 GET {{base}}/api/admin/compras/{{comprasHoy.response.body.$.contenido[0].id}}
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 ###
 POST {{base}}/api/entradas/{{detalleHoy.response.body.$.compra.entradas[0].codigoQr}}/validar
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 { "cineId": 1 }
 
 ### La misma entrada validada desde Recoleta -> OTRO_CINE (no la marca)
 POST {{base}}/api/entradas/{{detalleHoy.response.body.$.compra.entradas[0].codigoQr}}/validar
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 { "cineId": 2 }
 
 ### Una entrada de la compra que Sofia anulo -> ANULADA
 POST {{base}}/api/entradas/{{detalle.response.body.$.compra.entradas[0].codigoQr}}/validar
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 { "cineId": 1 }
 
 ### Codigo que no existe -> 404
 POST {{base}}/api/entradas/ZZZZ9999/validar
 Content-Type: application/json
-X-Usuario-Id: {{admin}}
+Authorization: Bearer {{admin.response.body.$.token}}
 
 { "cineId": 1 }
