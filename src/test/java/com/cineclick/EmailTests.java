@@ -14,6 +14,7 @@ import com.cineclick.model.MetodoPago;
 import com.cineclick.model.TipoEntrada;
 import com.cineclick.repository.CineRepository;
 import com.cineclick.repository.PagoRepository;
+import com.cineclick.service.EmailService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
@@ -44,6 +45,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // Con un Brevo falso en localhost, para ver exactamente que se manda sin mandar nada
 @ActiveProfiles("test")
@@ -63,6 +65,9 @@ class EmailTests {
     private CineRepository cineRepository;
 
     @Autowired
+    private EmailService emailService;
+
+    @Autowired
     private PagoRepository pagoRepository;
 
     @DynamicPropertySource
@@ -73,7 +78,9 @@ class EmailTests {
                 && pedido.getRequestHeaders().containsKey("Content-Length")) {
                 ENVIADOS.add(JSON.readTree(pedido.getRequestBody()));
             }
-            pedido.sendResponseHeaders(respuestaDeBrevo, -1);
+            byte[] cuerpo = respuestaDeBrevo == 401 ? "{\"code\":\"unauthorized\"}".getBytes() : new byte[0];
+            pedido.sendResponseHeaders(respuestaDeBrevo, cuerpo.length == 0 ? -1 : cuerpo.length);
+            pedido.getResponseBody().write(cuerpo);
             pedido.close();
         });
         brevo.start();
@@ -118,6 +125,14 @@ class EmailTests {
 
         assertThat(ENVIADOS).hasSize(1);
         assertThat(pagoRepository.findByCompraId(compraId).orElseThrow().getComprobanteEnviadoEn()).isNull();
+    }
+
+    @Test
+    void siBrevoRechazaLaClaveElErrorDiceElMotivo() {
+        respuestaDeBrevo = 401;
+
+        assertThatThrownBy(() -> emailService.enviar(emailNuevo(), "Asunto", "Texto"))
+            .hasMessageContaining("401").hasMessageContaining("unauthorized");
     }
 
     @Test
