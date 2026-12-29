@@ -10,6 +10,7 @@ public record LoginResponseDTO(
     String nombreCompleto,
     String email,
     RolUsuario rol,
-    String mensaje
+    String mensaje,
+    String token
 ) {
 }

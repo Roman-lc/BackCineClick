@@ -25,6 +25,7 @@ public class RecuperacionPasswordService {
     private final PasswordResetTokenRepository tokenRepository;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
+    private final SesionService sesionService;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     @Value("${cineclick.frontend.url:http://localhost:5173}")
@@ -66,6 +67,7 @@ public class RecuperacionPasswordService {
         usuarioRepository.save(usuario);
         registro.setUsedAt(LocalDateTime.now());
         tokenRepository.save(registro);
+        sesionService.cerrarTodas(usuario.getId());
     }
 
     private static String hash(String valor) {

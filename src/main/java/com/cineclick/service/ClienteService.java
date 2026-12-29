@@ -24,6 +24,7 @@ public class ClienteService {
     private final ClienteRepository clienteRepository;
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SesionService sesionService;
 
     @Transactional(readOnly = true)
     public List<ClienteResponseDTO> listar() {
@@ -62,7 +63,9 @@ public class ClienteService {
         cliente.getUsuario().setEmail(dto.email());
         cliente.getUsuario().setPassword(passwordEncoder.encode(dto.password()));
         cliente.setTelefono(dto.telefono());
-        return DtoMapper.toClienteResponse(clienteRepository.save(cliente));
+        ClienteResponseDTO actualizado = DtoMapper.toClienteResponse(clienteRepository.save(cliente));
+        sesionService.cerrarTodas(cliente.getUsuario().getId());
+        return actualizado;
     }
 
     @Transactional

@@ -79,6 +79,7 @@ La demo completa (cuentas de prueba, compras y promociones) solo se siembra sobr
 
 H2 guardada en archivo (`data/cineclick.mv.db`): los datos no se pierden al reiniciar. Para ver las tablas desde el navegador:
 
+- Está apagada por defecto: arrancar con la variable de entorno `H2_CONSOLE_ENABLED=true`
 - URL: `http://localhost:8080/h2-console`
 - JDBC URL: `jdbc:h2:file:./data/cineclick`
 - Usuario `sa`, sin contraseña
@@ -101,19 +102,19 @@ El flujo es `Cliente → Controller → Service → Repository → Base de datos
 
 ## Endpoints
 
-🔒 = solo administradores (encabezado `X-Usuario-Id` con el id de un usuario ADMIN; si no, `403`).
+🔒 = solo administradores. 👤 = el cliente dueño de los datos o un administrador. Los dos piden el token que devuelve el login en `Authorization: Bearer <token>`: sin una sesión vigente responden `401`.
 
 | Recurso | Endpoints |
 |---|---|
-| Auth | `POST /api/auth/login` |
+| Auth | `POST /api/auth/login` · `GET /api/auth/sesion` · `POST /api/auth/logout` |
 | Películas | `GET /api/peliculas` · `GET /api/peliculas/{id}` · `GET /api/peliculas/destacadas` · `GET /api/peliculas/proximos-estrenos` · 🔒 `POST /api/peliculas` · 🔒 `PUT`, `DELETE /api/peliculas/{id}` · 🔒 `PATCH /api/peliculas/{id}/estado` |
-| Lista de espera | `POST /api/peliculas/{id}/lista-espera` · `DELETE /api/peliculas/{id}/lista-espera/{clienteId}` · `GET /api/clientes/{id}/lista-espera` |
+| Lista de espera | 👤 `POST /api/peliculas/{id}/lista-espera` · 👤 `DELETE /api/peliculas/{id}/lista-espera/{clienteId}` · 👤 `GET /api/clientes/{id}/lista-espera` |
 | Cines | `GET /api/cines` · `GET /api/cines/{id}` · `GET /api/cines/{id}/salas` · 🔒 `POST /api/cines` · 🔒 `PUT`, `DELETE /api/cines/{id}` · 🔒 `PATCH /api/cines/{id}/estado` · 🔒 `POST /api/cines/{id}/salas` |
 | Salas | `GET /api/salas` · 🔒 `PUT`, `DELETE /api/salas/{id}` · 🔒 `PATCH /api/salas/{id}/estado` |
 | Funciones | `GET /api/funciones` · `GET /api/funciones/{id}` · `GET /api/funciones/{id}/butacas-disponibles` · `GET /api/funciones/{id}/precios` · `GET /api/funciones/{id}/combinables` · 🔒 `POST /api/funciones` · 🔒 `PUT`, `DELETE /api/funciones/{id}` · 🔒 `PATCH /api/funciones/{id}/cancelar` |
-| Clientes | `POST /api/clientes` (registro) · `GET /api/clientes/{id}/compras` · 🔒 `GET /api/clientes` · 🔒 `GET`, `PUT`, `DELETE /api/clientes/{id}` |
-| Compras | `POST /api/compras` · `GET /api/compras/{id}` · `PATCH /api/compras/{id}/cancelar` · `POST /api/compras/{id}/promocion` · `GET /api/compras/buscar?email=&codigo=` |
-| Pagos | `POST /api/compras/{id}/pagos` · `GET /api/pagos/{id}` |
+| Clientes | `POST /api/clientes` (registro) · 👤 `GET /api/clientes/{id}/compras` · 🔒 `GET /api/clientes` · 🔒 `GET`, `PUT`, `DELETE /api/clientes/{id}` |
+| Compras | 👤 `POST /api/compras` · 👤 `GET /api/compras/{id}` · 👤 `PATCH /api/compras/{id}/cancelar` · 👤 `POST /api/compras/{id}/promocion` · `GET /api/compras/buscar?email=&codigo=` |
+| Pagos | 👤 `POST /api/compras/{id}/pagos` · 👤 `GET /api/pagos/{id}` |
 | Promociones | `GET /api/promociones/vigentes` · 🔒 `GET`, `POST /api/promociones` · 🔒 `PUT`, `DELETE /api/promociones/{id}` · 🔒 `PATCH /api/promociones/{id}/estado` |
 | Arrepentimiento | `POST /api/arrepentimientos` · 🔒 `GET /api/admin/arrepentimientos` · 🔒 `PATCH /api/admin/arrepentimientos/{id}/aprobar` · 🔒 `PATCH /api/admin/arrepentimientos/{id}/rechazar` |
 | Soporte | `POST /api/soporte` · 🔒 `GET /api/admin/soporte?estado=` · 🔒 `PATCH /api/admin/soporte/{id}/resolver` |
@@ -138,7 +139,9 @@ En `requests/cineclick-demo.http` hay ejemplos de todos los endpoints con las cu
 
 ## Control de acceso y contraseñas
 
-- Los endpoints de administración llevan la anotación `@SoloAdmin` (en el método o en el controller). `InterceptorAdmin` la verifica en un solo lugar: lee `X-Usuario-Id` y responde `403` si no es un administrador activo.
+- Los endpoints de administración llevan la anotación `@SoloAdmin` (en el método o en el controller). `InterceptorAdmin` la verifica en un solo lugar: responde `401` sin sesión y `403` si no es un administrador activo.
+- El login devuelve un token al azar que dura 7 días (`cineclick.sesion.duracion-horas`). La tabla `sesiones` guarda solo su hash. Cerrar sesión, cambiar la contraseña o desactivar al usuario lo anula, y si la base se crea de nuevo los tokens anteriores dejan de servir.
+- `AccesoCliente` verifica que las compras, los pagos y la lista de espera sean del cliente de la sesión. Una compra ajena responde el mismo `404` que una que no existe.
 - Las contraseñas se guardan con **BCrypt** (`spring-security-crypto` 6.3.10, sin Spring Security completo) y el login las compara con `matches()`. Las contraseñas en texto plano de bases anteriores se migran solas al arrancar.
 - Los formularios públicos tienen un límite de pedidos por IP (`429` si se supera).
 
@@ -189,8 +192,8 @@ Todos los errores devuelven el mismo formato JSON:
 | Código | Cuándo |
 |---|---|
 | 400 | Datos inválidos (el detalle de cada campo va en `detalles`), JSON mal formado o una regla de negocio que no se cumple |
-| 401 | Login incorrecto |
-| 403 | Endpoint de administración sin `X-Usuario-Id` de un administrador |
+| 401 | Login incorrecto, o endpoint con 🔒 o 👤 sin una sesión vigente |
+| 403 | Endpoint de administración con la sesión de un cliente, o datos de otro cliente |
 | 404 | No existe el recurso o el endpoint |
 | 405 | Método HTTP no soportado |
 | 409 | Butaca ya vendida, email ya registrado o registro con datos asociados |
@@ -210,10 +213,9 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 39 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos y la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas).
+Son 43 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos y la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas).
 
 ## Limitaciones conocidas
 
-- **Autenticación sin tokens.** El backend identifica al usuario por el encabezado `X-Usuario-Id`, que cualquiera puede falsificar. El control de administrador es básico, no seguridad real; un sistema en producción usaría sesiones o tokens firmados.
 - **Sin envío de mails.** Los códigos de arrepentimiento y soporte y las entradas se muestran en pantalla.
 - **Pagos simulados.** No hay pasarela de pagos.

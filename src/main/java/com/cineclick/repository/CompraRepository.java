@@ -84,4 +84,6 @@ public interface CompraRepository extends JpaRepository<Compra, Long> {
         @Param("hasta") LocalDateTime hasta,
         Pageable pageable
     );
+
+    boolean existsByIdAndClienteUsuarioId(Long id, Long usuarioId);
 }
