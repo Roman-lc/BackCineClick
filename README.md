@@ -85,6 +85,21 @@ H2 guardada en archivo (`data/cineclick.mv.db`): los datos no se pierden al rein
 
 Al arrancar, `MigracionDatos` actualiza bases de versiones anteriores (enums, vigencia de promociones, contraseñas en texto plano a BCrypt, salas sin plano) y deja en el log lo que cambió.
 
+## Publicar la demo
+
+El `Dockerfile` arma la imagen para la demo pública. A diferencia del uso local:
+
+- La base es en memoria: cada arranque vuelve a crear los datos de ejemplo y borra lo que cargaron los visitantes.
+- No manda emails (`MAIL_USERNAME` vacío) y la consola de H2 está apagada.
+- El puerto sale de la variable `PORT` (por defecto, `8080`).
+
+```bash
+docker build -t cineclick-demo .
+docker run -p 8080:8080 cineclick-demo
+```
+
+Con 1 CPU los datos están listos en unos 13 segundos; con 0,1 CPU, en unos dos minutos y medio.
+
 ## Estructura
 
 ```text
@@ -120,6 +135,7 @@ El flujo es `Cliente → Controller → Service → Repository → Base de datos
 | Compras (admin) | 🔒 `GET /api/admin/compras` · 🔒 `GET /api/admin/compras/{id}` |
 | Métricas | 🔒 `GET /api/admin/metricas?desde=&hasta=&cineId=` |
 | Entradas | 🔒 `POST /api/entradas/{codigo}/validar` |
+| Demo | `GET /api/demo/estado` |
 
 Detalles de los endpoints nuevos:
 
@@ -131,6 +147,8 @@ Detalles de los endpoints nuevos:
 - **`GET /api/admin/compras`**: filtros `codigo` (N° de compra o código de entrada, con o sin guiones), `email` (parcial), `cineId`, `estado`, `desde` y `hasta` (por fecha de compra), `pagina` (desde 0) y `tamano` (hasta 100). Responde `{ contenido, pagina, tamano, totalElementos, totalPaginas }`. `GET /api/admin/compras/{id}` devuelve la compra completa con el email del cliente, la promoción, el arrepentimiento y las consultas de soporte.
 - **`GET /api/admin/metricas`** junta en un JSON todos los bloques del panel (resumen contra el período anterior, próximas funciones, ranking, conversión, por cine, franjas, promociones, tipos de entrada y asistencia). Las definiciones están en `MetricasService`: una venta es una compra confirmada; ingresos y entradas van por fecha de compra; la ocupación, por fecha de función y ponderada por capacidad.
 - **`POST /api/entradas/{codigo}/validar`** `{ "cineId": 1 }`: ver "Validación de entradas".
+
+- **`GET /api/demo/estado`** `{ lista, siembra }`: lo consulta la pantalla de carga del frontend. `lista` es `false` mientras el seed no terminó, y `siembra` cambia cada vez que se vuelven a crear los datos.
 
 Los `DELETE` de cines, salas, películas, funciones y promociones borran el registro solo si no tiene datos asociados. Si los tiene, responden `409` con lo asociado en `detalles` y lo que corresponde es desactivarlo (`PATCH .../estado` con `{"activo": false}`) o, en una función, cancelarla.
 
