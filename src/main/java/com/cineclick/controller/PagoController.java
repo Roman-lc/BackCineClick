@@ -2,6 +2,7 @@ package com.cineclick.controller;
 
 import com.cineclick.dto.PagoRequestDTO;
 import com.cineclick.dto.PagoResponseDTO;
+import com.cineclick.service.AccesoCliente;
 import com.cineclick.service.PagoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,15 +23,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class PagoController {
 
     private final PagoService pagoService;
+    private final AccesoCliente accesoCliente;
 
     @PostMapping("/compras/{compraId}/pagos")
     @ResponseStatus(HttpStatus.CREATED)
     public PagoResponseDTO registrarPago(@PathVariable Long compraId, @Valid @RequestBody PagoRequestDTO dto) {
+        accesoCliente.verificarCompra(compraId);
         return pagoService.registrarPago(compraId, dto);
     }
 
     @GetMapping("/pagos/{id}")
     public PagoResponseDTO obtener(@PathVariable Long id) {
+        accesoCliente.verificarPago(id);
         return pagoService.buscarPorId(id);
     }
 }

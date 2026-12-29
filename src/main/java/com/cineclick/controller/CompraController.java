@@ -3,6 +3,7 @@ package com.cineclick.controller;
 import com.cineclick.dto.AplicarPromocionRequestDTO;
 import com.cineclick.dto.CompraRequestDTO;
 import com.cineclick.dto.CompraResponseDTO;
+import com.cineclick.service.AccesoCliente;
 import com.cineclick.service.CompraService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,25 +25,30 @@ import org.springframework.web.bind.annotation.RestController;
 public class CompraController {
 
     private final CompraService compraService;
+    private final AccesoCliente accesoCliente;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CompraResponseDTO crear(@Valid @RequestBody CompraRequestDTO dto) {
+        accesoCliente.verificarCliente(dto.clienteId());
         return compraService.crearCompra(dto);
     }
 
     @GetMapping("/{id}")
     public CompraResponseDTO obtener(@PathVariable Long id) {
+        accesoCliente.verificarCompra(id);
         return compraService.buscarPorId(id);
     }
 
     @PatchMapping("/{id}/cancelar")
     public CompraResponseDTO cancelar(@PathVariable Long id) {
+        accesoCliente.verificarCompra(id);
         return compraService.cancelar(id);
     }
 
     @PostMapping("/{id}/promocion")
     public CompraResponseDTO aplicarPromocion(@PathVariable Long id, @Valid @RequestBody AplicarPromocionRequestDTO dto) {
+        accesoCliente.verificarCompra(id);
         return compraService.aplicarPromocion(id, dto.codigo());
     }
 }

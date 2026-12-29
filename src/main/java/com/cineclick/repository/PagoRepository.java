@@ -7,4 +7,6 @@ import java.util.Optional;
 
 public interface PagoRepository extends JpaRepository<Pago, Long> {
     Optional<Pago> findByCompraId(Long compraId);
+
+    boolean existsByIdAndCompraClienteUsuarioId(Long id, Long usuarioId);
 }

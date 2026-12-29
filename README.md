@@ -81,6 +81,7 @@ La demo completa (cuentas de prueba, compras y promociones) solo se siembra sobr
 
 H2 guardada en archivo (`data/cineclick.mv.db`): los datos no se pierden al reiniciar. Para ver las tablas desde el navegador:
 
+- Está apagada por defecto: arrancar con la variable de entorno `H2_CONSOLE_ENABLED=true`
 - URL: `http://localhost:8080/h2-console`
 - JDBC URL: `jdbc:h2:file:./data/cineclick`
 - Usuario `sa`, sin contraseña
@@ -103,20 +104,20 @@ El flujo es `Cliente → Controller → Service → Repository → Base de datos
 
 ## Endpoints
 
-🔒 = solo administradores (encabezado `X-Usuario-Id` con el id de un usuario ADMIN; si no, `403`).
+🔒 = solo administradores. 👤 = el cliente dueño de los datos o un administrador. Los dos piden el token que devuelve el login en `Authorization: Bearer <token>`: sin una sesión vigente responden `401`.
 
 | Recurso | Endpoints |
 |---|---|
-| Auth | `POST /api/auth/login` · `POST /api/auth/recuperar` · `GET /api/auth/recuperar/{token}` · `POST /api/auth/restablecer` |
+| Auth | `POST /api/auth/login` · `GET /api/auth/sesion` · `POST /api/auth/logout` · `POST /api/auth/recuperar` · `GET /api/auth/recuperar/{token}` · `POST /api/auth/restablecer` |
 | Películas | `GET /api/peliculas` · `GET /api/peliculas/{id}` · `GET /api/peliculas/destacadas` · `GET /api/peliculas/proximos-estrenos` · 🔒 `POST /api/peliculas` · 🔒 `PUT`, `DELETE /api/peliculas/{id}` · 🔒 `PATCH /api/peliculas/{id}/estado` |
-| Lista de espera | `POST /api/peliculas/{id}/lista-espera` · `DELETE /api/peliculas/{id}/lista-espera/{clienteId}` · `GET /api/clientes/{id}/lista-espera` |
+| Lista de espera | 👤 `POST /api/peliculas/{id}/lista-espera` · 👤 `DELETE /api/peliculas/{id}/lista-espera/{clienteId}` · 👤 `GET /api/clientes/{id}/lista-espera` |
 | Cines | `GET /api/cines` · `GET /api/cines/{id}` · `GET /api/cines/{id}/salas` · 🔒 `POST /api/cines` · 🔒 `PUT`, `DELETE /api/cines/{id}` · 🔒 `PATCH /api/cines/{id}/estado` · 🔒 `POST /api/cines/{id}/salas` |
 | Salas | `GET /api/salas` · 🔒 `PUT`, `DELETE /api/salas/{id}` · 🔒 `PATCH /api/salas/{id}/estado` |
 | Funciones | `GET /api/funciones` · `GET /api/funciones/{id}` · `GET /api/funciones/{id}/butacas-disponibles` · `GET /api/funciones/{id}/precios` · `GET /api/funciones/{id}/combinables` · 🔒 `POST /api/funciones` · 🔒 `PUT`, `DELETE /api/funciones/{id}` · 🔒 `PATCH /api/funciones/{id}/cancelar` |
-| Clientes | `POST /api/clientes` (registro) · `GET /api/clientes/{id}/compras` · 🔒 `GET /api/clientes` · 🔒 `GET`, `PUT`, `DELETE /api/clientes/{id}` |
-| Mi cuenta | `GET`, `PATCH`, `DELETE /api/usuarios/me` · `POST /api/usuarios/me/email` · `POST /api/usuarios/me/email/reenviar` · `DELETE /api/usuarios/me/email` · `POST /api/usuarios/me/email/confirmar` · `PUT /api/usuarios/me/contrasena` · `PATCH /api/usuarios/me/comunicaciones` · `POST /api/usuarios/me/exportar` |
-| Compras | `POST /api/compras` · `GET /api/compras/{id}` · `PATCH /api/compras/{id}/cancelar` · `POST /api/compras/{id}/promocion` · `GET /api/compras/buscar?email=&codigo=` |
-| Pagos | `POST /api/compras/{id}/pagos` · `GET /api/pagos/{id}` |
+| Clientes | `POST /api/clientes` (registro) · 👤 `GET /api/clientes/{id}/compras` · 🔒 `GET /api/clientes` · 🔒 `GET`, `PUT`, `DELETE /api/clientes/{id}` |
+| Mi cuenta (cualquier usuario, con su token) | `GET`, `PATCH`, `DELETE /api/usuarios/me` · `POST /api/usuarios/me/email` · `POST /api/usuarios/me/email/reenviar` · `DELETE /api/usuarios/me/email` · `POST /api/usuarios/me/email/confirmar` · `PUT /api/usuarios/me/contrasena` · `PATCH /api/usuarios/me/comunicaciones` · `POST /api/usuarios/me/exportar` |
+| Compras | 👤 `POST /api/compras` · 👤 `GET /api/compras/{id}` · 👤 `PATCH /api/compras/{id}/cancelar` · 👤 `POST /api/compras/{id}/promocion` · `GET /api/compras/buscar?email=&codigo=` |
+| Pagos | 👤 `POST /api/compras/{id}/pagos` · 👤 `GET /api/pagos/{id}` |
 | Promociones | `GET /api/promociones/vigentes` · 🔒 `GET`, `POST /api/promociones` · 🔒 `PUT`, `DELETE /api/promociones/{id}` · 🔒 `PATCH /api/promociones/{id}/estado` |
 | Arrepentimiento | `POST /api/arrepentimientos` · 🔒 `GET /api/admin/arrepentimientos` · 🔒 `PATCH /api/admin/arrepentimientos/{id}/aprobar` · 🔒 `PATCH /api/admin/arrepentimientos/{id}/rechazar` |
 | Soporte | `POST /api/soporte` · 🔒 `GET /api/admin/soporte?estado=` · 🔒 `PATCH /api/admin/soporte/{id}/resolver` |
@@ -141,7 +142,9 @@ En `requests/cineclick-demo.http` hay ejemplos de todos los endpoints con las cu
 
 ## Control de acceso y contraseñas
 
-- Los endpoints de administración llevan la anotación `@SoloAdmin` (en el método o en el controller). `InterceptorAdmin` la verifica en un solo lugar: lee `X-Usuario-Id` y responde `403` si no es un administrador activo.
+- Los endpoints de administración llevan la anotación `@SoloAdmin` (en el método o en el controller). `InterceptorAdmin` la verifica en un solo lugar: responde `401` sin sesión y `403` si no es un administrador activo.
+- El login devuelve un token al azar que dura 7 días (`cineclick.sesion.duracion-horas`). La tabla `sesiones` guarda solo su hash. Cerrar sesión, cambiar la contraseña o desactivar al usuario lo anula, y si la base se crea de nuevo los tokens anteriores dejan de servir.
+- `AccesoCliente` verifica que las compras, los pagos y la lista de espera sean del cliente de la sesión. Una compra ajena responde el mismo `404` que una que no existe.
 - Las contraseñas se guardan con **BCrypt** (`spring-security-crypto` 6.3.10, sin Spring Security completo) y el login las compara con `matches()`. Las contraseñas en texto plano de bases anteriores se migran solas al arrancar.
 - Los formularios públicos tienen un límite de pedidos por IP (`429` si se supera).
 - **Login:** si el email o la contraseña no coinciden, responde siempre `401` con el mismo mensaje ("El email o la contraseña no son correctos"), sin decir cuál de los dos falló. Después de 5 intentos fallidos con el mismo email desde la misma IP en 15 minutos responde `429` ("Demasiados intentos. Probá de nuevo en N minutos"). Un login correcto borra el contador.
@@ -157,14 +160,14 @@ El token son 32 bytes de `SecureRandom` en base64url y solo viaja en el enlace: 
 
 ## Mi cuenta
 
-Todos los endpoints de `/api/usuarios/me` operan sobre el usuario de la sesión (`X-Usuario-Id`), nunca sobre un id de la URL o del cuerpo. Sin sesión (o con un usuario desactivado) responden `401`. Las operaciones sensibles (cambiar el email o la contraseña, descargar los datos y eliminar la cuenta) piden la contraseña actual, la comparan con BCrypt y comparten el límite de intentos del login: una contraseña incorrecta es un `400` en el campo (`actual` o `contrasena`) y cuenta como intento fallido; al quinto en 15 minutos, `429`.
+Todos los endpoints de `/api/usuarios/me` operan sobre el usuario de la sesión (el del token), nunca sobre un id de la URL o del cuerpo. Sin sesión (o con un usuario desactivado) responden `401`. Las operaciones sensibles (cambiar el email o la contraseña, descargar los datos y eliminar la cuenta) piden la contraseña actual, la comparan con BCrypt y comparten el límite de intentos del login: una contraseña incorrecta es un `400` en el campo (`actual` o `contrasena`) y cuenta como intento fallido; al quinto en 15 minutos, `429`.
 
 - **`GET /api/usuarios/me`**: nombre, apellido, email, rol, "cliente desde", los datos de cliente (teléfono, fecha de nacimiento, género, complejo preferido), `contrasenaModificadaEn`, `recibirNovedades` y, si hay un cambio de email sin confirmar, `emailPendiente` y su vencimiento.
 - **`PATCH /api/usuarios/me`** `{ nombre, apellido, telefono, fechaNacimiento, genero, cinePreferidoId }`: con las mismas validaciones que el registro. Un administrador no tiene datos de cliente: solo se usan nombre y apellido.
 - **Cambio de email:** `POST /me/email` `{ email, contrasena }` no lo cambia: manda al email nuevo un enlace `{cineclick.frontend.url}/cuenta/confirmar-email?token=...` que vence en 30 minutos (mismo mecanismo de token hasheado que la recuperación, tabla `tokens_cambio_email`). El email nuevo no puede tener cuenta (`409`). `POST /me/email/reenviar` manda otro enlace y `DELETE /me/email` cancela el cambio (3 envíos cada 15 minutos). `POST /me/email/confirmar` `{ token }` lo aplica (con la sesión del mismo usuario; si no, `404`) y avisa al email anterior.
-- **`PUT /api/usuarios/me/contrasena`** `{ actual, nueva }`: la nueva cumple los requisitos del registro y no puede ser igual a la actual. Guarda `contrasenaModificadaEn`.
+- **`PUT /api/usuarios/me/contrasena`** `{ actual, nueva }`: la nueva cumple los requisitos del registro y no puede ser igual a la actual. Guarda `contrasenaModificadaEn` y cierra las demás sesiones de la cuenta.
 - **`PATCH /api/usuarios/me/comunicaciones`** `{ recibirNovedades }`: la misma preferencia que activa la casilla "Quiero recibir novedades" del pago (`"recibirNovedades": true` en `POST /api/compras/{id}/pagos`; sin marcar no la apaga).
-- **`POST /api/usuarios/me/exportar`** `{ contrasena }`: un JSON (`Content-Disposition: attachment`) con la cuenta, las compras (función, entradas, montos, estados y del pago solo marca y últimos 4 dígitos) y las solicitudes de arrepentimiento y soporte. Nunca incluye la contraseña ni el código de transacción. Es `POST` y no `GET` porque pide la contraseña: como `X-Usuario-Id` se puede falsificar, sin ella cualquiera podría bajar los datos de otro.
+- **`POST /api/usuarios/me/exportar`** `{ contrasena }`: un JSON (`Content-Disposition: attachment`) con la cuenta, las compras (función, entradas, montos, estados y del pago solo marca y últimos 4 dígitos) y las solicitudes de arrepentimiento y soporte. Nunca incluye la contraseña ni el código de transacción. Es `POST` y no `GET` porque pide la contraseña, para que una sesión que quedó abierta no alcance para bajar los datos.
 - **`DELETE /api/usuarios/me`** `{ contrasena }`: anonimiza la cuenta (nombre "Usuario eliminado", email `eliminado-{id}@cineclick.invalid`, contraseña reemplazada por una al azar, datos de cliente en `null`) y la desactiva. Las compras se conservan, así no cambian las métricas ni el registro de ventas; las reservas pendientes de pago se cancelan y liberan sus butacas. También se anonimizan el nombre y el email de sus solicitudes de arrepentimiento y soporte, se borra su lista de espera y sus enlaces pendientes. La última cuenta de administrador activa no se puede eliminar (`400`).
 - **Cuentas de prueba:** las comparten todos los visitantes, así que cambiar su email o contraseña y eliminarlas responde `400`, y no se les manda el correo de recuperación (`ProteccionCuentasDemo`).
 
@@ -215,8 +218,8 @@ Todos los errores devuelven el mismo formato JSON:
 | Código | Cuándo |
 |---|---|
 | 400 | Datos inválidos (el detalle de cada campo va en `detalles`), JSON mal formado o una regla de negocio que no se cumple |
-| 401 | Login incorrecto (el mismo mensaje si falla el email o la contraseña) |
-| 403 | Endpoint de administración sin `X-Usuario-Id` de un administrador |
+| 401 | Login incorrecto (el mismo mensaje si falla el email o la contraseña), o endpoint que pide sesión sin una vigente |
+| 403 | Endpoint de administración con la sesión de un cliente, o datos de otro cliente |
 | 404 | No existe el recurso o el endpoint |
 | 405 | Método HTTP no soportado |
 | 409 | Butaca ya vendida, email ya registrado o registro con datos asociados |
@@ -236,11 +239,10 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 58 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). `EmailService` está reemplazado por un mock en los tests, así que no se manda ningún correo real.
+Son 63 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). `EmailService` está reemplazado por un mock en los tests, así que no se manda ningún correo real.
 
 ## Limitaciones conocidas
 
-- **Autenticación sin tokens.** El backend identifica al usuario por el encabezado `X-Usuario-Id`, que cualquiera puede falsificar. El control de administrador es básico, no seguridad real; un sistema en producción usaría sesiones o tokens firmados. En Mi cuenta, por eso, todo lo sensible pide la contraseña; ver los datos (`GET /me`), editar los personales y la preferencia de novedades solo usan el encabezado.
 - **Correos solo para recuperación y comprobante.** Se mandan por SMTP (ver `CONFIGURAR_EMAIL.md`) el enlace de recuperación de contraseña y el comprobante en PDF de cada pago aprobado. Los códigos de arrepentimiento y soporte se siguen mostrando solo en pantalla. Si el SMTP no está configurado o falla, el error queda en el log y la API responde igual.
 - **Los límites de intentos viven en memoria.** El contador de logins fallidos y de pedidos de recuperación se pierde al reiniciar el backend y no se comparte entre varias instancias.
 - **El tiempo de respuesta de `POST /api/auth/recuperar` puede delatar si el email existe.** El cuerpo y el código son los mismos, pero cuando la cuenta existe el correo se manda dentro del mismo pedido y tarda más. Se resolvería mandándolo en segundo plano.

@@ -48,6 +48,7 @@ import com.cineclick.model.EstadoArrepentimiento;
 import com.cineclick.model.MotivoArrepentimiento;
 import com.cineclick.model.MotivoFueraDeHorario;
 import com.cineclick.model.ResultadoValidacion;
+import com.cineclick.model.RolUsuario;
 import com.cineclick.model.Provincia;
 import com.cineclick.model.TipoSala;
 import com.cineclick.repository.ButacaRepository;
@@ -59,6 +60,7 @@ import com.cineclick.repository.UsuarioRepository;
 import com.cineclick.service.EmailService;
 import com.cineclick.service.GeneradorCodigos;
 import com.cineclick.service.MetricasService;
+import com.cineclick.service.SesionService;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -76,6 +78,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -128,16 +131,19 @@ class ApiIntegrationTests {
     private UsuarioRepository usuarioRepository;
 
     @Autowired
-    private CineRepository cineRepository;
+    private SesionService sesionService;
 
-    private Long adminId;
+    private String tokenAdmin;
+
+    @Autowired
+    private CineRepository cineRepository;
 
     private final TestRestTemplate restTemplate = new TestRestTemplate(
         new RestTemplateBuilder()
             .requestFactory(() -> new JdkClientHttpRequestFactory())
             .additionalInterceptors((pedido, cuerpo, ejecucion) -> {
-                if (!pedido.getHeaders().containsKey("X-Usuario-Id")) {
-                    pedido.getHeaders().set("X-Usuario-Id", String.valueOf(idAdmin()));
+                if (!pedido.getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
+                    pedido.getHeaders().setBearerAuth(tokenAdmin());
                 }
                 return ejecucion.execute(pedido, cuerpo);
             })
@@ -912,7 +918,7 @@ class ApiIntegrationTests {
         assertThat(restTemplate.exchange(url(ruta), HttpMethod.GET, conUsuario(cliente.usuarioId()), String.class).getStatusCode())
             .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(sinSesion.getForEntity(url(ruta), String.class).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(restTemplate.exchange(url(ruta), HttpMethod.GET, conUsuario(idAdmin()), String.class).getStatusCode())
             .isEqualTo(HttpStatus.OK);
     }
@@ -935,8 +941,9 @@ class ApiIntegrationTests {
         ClienteResponseDTO cliente = crearCliente("no-admin-" + UUID.randomUUID() + "@mail.com");
         HttpHeaders comoCliente = new HttpHeaders();
         comoCliente.setContentType(MediaType.APPLICATION_JSON);
-        comoCliente.set("X-Usuario-Id", String.valueOf(cliente.usuarioId()));
+        comoCliente.setBearerAuth(tokenDe(cliente.usuarioId()));
         HttpHeaders anonimo = new HttpHeaders();
+        anonimo.set("X-Usuario-Id", String.valueOf(idAdmin()));
         anonimo.setContentType(MediaType.APPLICATION_JSON);
         LocalDate hoy = LocalDate.now(MetricasService.ZONA);
         List<Map.Entry<HttpMethod, String>> endpoints = List.of(
@@ -956,11 +963,106 @@ class ApiIntegrationTests {
                 ResponseEntity<String> respuesta = sinSesion.exchange(
                     url(endpoint.getValue()), endpoint.getKey(), new HttpEntity<>("{}", headers), String.class
                 );
-                assertThat(respuesta.getStatusCode()).as(endpoint.getKey() + " " + endpoint.getValue()).isEqualTo(HttpStatus.FORBIDDEN);
+                assertThat(respuesta.getStatusCode()).as(endpoint.getKey() + " " + endpoint.getValue())
+                    .isEqualTo(headers == comoCliente ? HttpStatus.FORBIDDEN : HttpStatus.UNAUTHORIZED);
             }
         }
     }
 
+    @Test
+    void elAdministradorEntraAlPanelSoloConElTokenDelLogin() {
+        String panel = "/api/admin/compras";
+        LoginResponseDTO login = sinSesion.postForEntity(url("/api/auth/login"),
+            new LoginRequestDTO("admin@cineclick.com", "admin123"), LoginResponseDTO.class).getBody();
+        assertThat(login.token()).isNotBlank();
+        assertThat(estado(HttpMethod.GET, panel, conToken(login.token()))).isEqualTo(HttpStatus.OK);
+
+        HttpHeaders cabeceraVieja = new HttpHeaders();
+        cabeceraVieja.set("X-Usuario-Id", String.valueOf(login.usuarioId()));
+        assertThat(estado(HttpMethod.GET, panel, new HttpEntity<>(cabeceraVieja))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(estado(HttpMethod.GET, panel, conToken("inventado"))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(estado(HttpMethod.GET, panel, conToken(String.valueOf(login.usuarioId())))).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        assertThat(estado(HttpMethod.POST, "/api/auth/logout", conToken(login.token()))).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(estado(HttpMethod.GET, panel, conToken(login.token()))).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void unaSesionVencidaDa401PeroNoRompeLasPaginasPublicas() {
+        String token = tokenDe(crearCliente("vencida-" + UUID.randomUUID() + "@mail.com").usuarioId());
+        ResponseEntity<LoginResponseDTO> vigente = sinSesion.exchange(url("/api/auth/sesion"), HttpMethod.GET, conToken(token), LoginResponseDTO.class);
+        assertThat(vigente.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(vigente.getBody().rol()).isEqualTo(RolUsuario.CLIENTE);
+        assertThat(vigente.getBody().token()).isNull();
+
+        reloj.fijar(LocalDateTime.now(MetricasService.ZONA).plusYears(2));
+        assertThat(estado(HttpMethod.GET, "/api/auth/sesion", conToken(token))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(estado(HttpMethod.GET, "/api/peliculas", conToken(token))).isEqualTo(HttpStatus.OK);
+        assertThat(estado(HttpMethod.GET, "/api/promociones/vigentes", conToken(token))).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void cadaClienteUsaSoloSusDatos() {
+        FixtureMetricas fx = fixtureMetricas();
+        Long pagada = reservar(fx.clienteId(), fx.funcionGrande(), List.of(TipoEntrada.GENERAL)).id();
+        Long compraId = reservar(fx.clienteId(), fx.funcionGrande(), List.of(TipoEntrada.GENERAL)).id();
+        pagar(pagada);
+        Long pagoId = restTemplate.getForObject(url("/api/compras/" + pagada), CompraResponseDTO.class).pago().id();
+        String duenio = tokenDe(clienteRepository.findById(fx.clienteId()).orElseThrow().getUsuario().getId());
+        String otro = tokenDe(crearCliente("otro-" + UUID.randomUUID() + "@mail.com").usuarioId());
+        String compra = "/api/compras/" + compraId;
+        String cliente = "/api/clientes/" + fx.clienteId();
+
+        for (String ruta : List.of(compra, "/api/pagos/" + pagoId, cliente + "/compras", cliente + "/lista-espera")) {
+            assertThat(estado(HttpMethod.GET, ruta, HttpEntity.EMPTY)).as(ruta).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(estado(HttpMethod.GET, ruta, conToken(otro))).as(ruta).isIn(HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND);
+            assertThat(estado(HttpMethod.GET, ruta, conToken(duenio))).as(ruta).isEqualTo(HttpStatus.OK);
+        }
+
+        CompraRequestDTO aNombreDeOtro = new CompraRequestDTO(fx.clienteId(), fx.funcionGrande(), List.of(1L),
+            List.of(new EntradaSolicitadaDTO(TipoEntrada.GENERAL, 1)), null);
+        PagoRequestDTO pago = new PagoRequestDTO(MetodoPago.TARJETA_CREDITO, "Visa", "4242", true);
+        assertThat(estado(HttpMethod.POST, "/api/compras", conToken(otro, aNombreDeOtro))).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(estado(HttpMethod.POST, compra + "/pagos", conToken(otro, pago))).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(estado(HttpMethod.POST, compra + "/promocion", conToken(otro, Map.of("codigo", "X")))).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(estado(HttpMethod.POST, "/api/peliculas/1/lista-espera", conToken(otro, Map.of("clienteId", fx.clienteId())))).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(estado(HttpMethod.DELETE, "/api/peliculas/1/lista-espera/" + fx.clienteId(), conToken(otro))).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(estado(HttpMethod.PATCH, compra + "/cancelar", conToken(otro))).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(estado(HttpMethod.PATCH, compra + "/cancelar", conToken(duenio))).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void desactivarAlClienteCierraSuSesion() {
+        ClienteResponseDTO cliente = crearCliente("baja-" + UUID.randomUUID() + "@mail.com");
+        String token = tokenDe(cliente.usuarioId());
+        assertThat(estado(HttpMethod.GET, "/api/auth/sesion", conToken(token))).isEqualTo(HttpStatus.OK);
+        restTemplate.delete(url("/api/clientes/" + cliente.id()));
+        assertThat(estado(HttpMethod.GET, "/api/auth/sesion", conToken(token))).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void cambiarLaContrasenaCierraLasOtrasSesiones() {
+        String email = "sesiones-" + UUID.randomUUID() + "@mail.com";
+        Long usuarioId = crearCliente(email).usuarioId();
+        String esta = tokenDe(usuarioId);
+        String otra = tokenDe(usuarioId);
+        assertThat(estado(HttpMethod.PUT, "/api/usuarios/me/contrasena", conToken(esta, Map.of("actual", PASSWORD_PRUEBA, "nueva", "otraClave9"))))
+            .isEqualTo(HttpStatus.OK);
+        assertThat(estado(HttpMethod.GET, "/api/usuarios/me", conToken(esta))).isEqualTo(HttpStatus.OK);
+        assertThat(estado(HttpMethod.GET, "/api/usuarios/me", conToken(otra))).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    private HttpStatusCode estado(HttpMethod metodo, String ruta, HttpEntity<?> pedido) {
+        return sinSesion.exchange(url(ruta), metodo, pedido, String.class).getStatusCode();
+    }
+
+    private HttpEntity<Object> conToken(String token, Object cuerpo) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+        return new HttpEntity<>(cuerpo, headers);
+    }
+
+    // Cine nuevo con dos salas (100 y 50 butacas) y una funcion en cada una el proximo sabado a las 18
     private FixtureMetricas fixtureMetricas() {
         String sufijo = UUID.randomUUID().toString().substring(0, 8);
         CineResponseDTO cine = restTemplate.postForEntity(url("/api/cines"),
@@ -1360,22 +1462,34 @@ class ApiIntegrationTests {
     }
 
     private Long idAdmin() {
-        if (adminId == null) {
-            adminId = usuarioRepository.findByEmailIgnoreCase("admin@cineclick.com").orElseThrow().getId();
+        return usuarioRepository.findByEmailIgnoreCase("admin@cineclick.com").orElseThrow().getId();
+    }
+
+    private synchronized String tokenAdmin() {
+        if (tokenAdmin == null) {
+            tokenAdmin = tokenDe(idAdmin());
         }
-        return adminId;
+        return tokenAdmin;
+    }
+
+    private String tokenDe(Long usuarioId) {
+        return sesionService.abrir(usuarioRepository.findById(usuarioId).orElseThrow());
     }
 
     private HttpEntity<Void> conUsuario(Long usuarioId) {
+        return conToken(tokenDe(usuarioId));
+    }
+
+    private HttpEntity<Void> conToken(String token) {
         HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Usuario-Id", String.valueOf(usuarioId));
+        headers.setBearerAuth(token);
         return new HttpEntity<>(headers);
     }
 
     private <T> ResponseEntity<T> comoUsuario(Long usuarioId, HttpMethod metodo, String path, Object cuerpo, Class<T> tipo) {
         HttpHeaders headers = new HttpHeaders();
         if (usuarioId != null) {
-            headers.set("X-Usuario-Id", String.valueOf(usuarioId));
+            headers.setBearerAuth(tokenDe(usuarioId));
         }
         headers.setContentType(MediaType.APPLICATION_JSON);
         return sinSesion.exchange(url(path), metodo, new HttpEntity<>(cuerpo, headers), tipo);

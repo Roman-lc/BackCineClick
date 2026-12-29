@@ -27,8 +27,9 @@ public class AuthService {
     private final ClienteRepository clienteRepository;
     private final PasswordEncoder passwordEncoder;
     private final LimitadorDeIntentos limitador;
+    private final SesionService sesionService;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public LoginResponseDTO login(LoginRequestDTO dto, HttpServletRequest request) {
         String clave = LimitadorDeIntentos.clave("login", dto.email(), request);
         limitador.verificar(clave, MAXIMO_INTENTOS_FALLIDOS, VENTANA_INTENTOS);
@@ -41,6 +42,19 @@ public class AuthService {
             throw new CredencialesInvalidasException(CREDENCIALES_INCORRECTAS);
         }
         limitador.limpiar(clave);
+        return respuesta(usuario, sesionService.abrir(usuario));
+    }
+
+    // Datos actuales de quien tiene la sesion abierta. No devuelve el token: el navegador ya lo tiene.
+    @Transactional(readOnly = true)
+    public LoginResponseDTO sesionActual(Long usuarioId) {
+        if (usuarioId == null) {
+            throw new CredencialesInvalidasException("La sesion vencio");
+        }
+        return respuesta(usuarioRepository.findById(usuarioId).orElseThrow(), null);
+    }
+
+    private LoginResponseDTO respuesta(Usuario usuario, String token) {
         Long clienteId = clienteRepository.findByUsuarioEmailIgnoreCase(usuario.getEmail())
             .map(Cliente::getId)
             .orElse(null);
@@ -52,7 +66,8 @@ public class AuthService {
             usuario.nombreCompleto(),
             usuario.getEmail(),
             usuario.getRol(),
-            "Login correcto para usuario " + usuario.getRol()
+            "Login correcto para usuario " + usuario.getRol(),
+            token
         );
     }
 }

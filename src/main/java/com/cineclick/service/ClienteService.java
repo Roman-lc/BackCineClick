@@ -34,6 +34,7 @@ public class ClienteService {
     private final UsuarioRepository usuarioRepository;
     private final CineRepository cineRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SesionService sesionService;
     private final Clock reloj;
 
     @Transactional(readOnly = true)
@@ -80,7 +81,9 @@ public class ClienteService {
         cliente.getUsuario().setEmail(dto.email());
         cliente.getUsuario().setPassword(passwordEncoder.encode(dto.password()));
         cliente.getUsuario().setContrasenaModificadaEn(LocalDateTime.now(reloj));
-        return DtoMapper.toClienteResponse(clienteRepository.save(cliente));
+        ClienteResponseDTO actualizado = DtoMapper.toClienteResponse(clienteRepository.save(cliente));
+        sesionService.cerrarTodas(cliente.getUsuario().getId());
+        return actualizado;
     }
 
     @Transactional

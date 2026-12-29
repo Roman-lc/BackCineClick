@@ -1,5 +1,6 @@
 package com.cineclick.service;
 
+import com.cineclick.config.InterceptorAdmin;
 import com.cineclick.dto.CuentaResponseDTO;
 import com.cineclick.dto.DatosPersonalesRequestDTO;
 import com.cineclick.exception.CampoInvalidoException;
@@ -37,6 +38,7 @@ public class CuentaService {
     public static final String APELLIDO_ANONIMO = "eliminado";
 
     private final SesionUsuario sesion;
+    private final SesionService sesionService;
     private final VerificadorDeContrasena verificador;
     private final ProteccionCuentasDemo proteccionDemo;
     private final UsuarioRepository usuarioRepository;
@@ -79,6 +81,7 @@ public class CuentaService {
         usuario.setPassword(passwordEncoder.encode(nueva));
         usuario.setContrasenaModificadaEn(LocalDateTime.now(reloj));
         tokenRecuperacionRepository.deleteByUsuarioId(usuario.getId());
+        sesionService.cerrarOtras(usuario.getId(), InterceptorAdmin.tokenDe(request));
         return armar(usuario);
     }
 

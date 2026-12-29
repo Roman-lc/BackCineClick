@@ -77,7 +77,7 @@ El primer control solo no alcanza: si dos personas compran la misma butaca al mi
 
 **Sin JDBC a mano.** No escribimos `PreparedStatement` ni `executeQuery()`. Hibernate los usa por debajo. Con `spring.jpa.show-sql=true` se ve en la consola el SQL que genera, con los `?` de los parámetros.
 
-**H2 en archivo.** Es una base SQL real que no requiere instalar nada, y guarda los datos en `data/`, así que no se pierden al reiniciar. Para ver las tablas está la consola en `/h2-console`.
+**H2 en archivo.** Es una base SQL real que no requiere instalar nada, y guarda los datos en `data/`, así que no se pierden al reiniciar. Para ver las tablas está la consola en `/h2-console` (se prende con `H2_CONSOLE_ENABLED=true`).
 
 **Login simple.** Por ahora el login compara email y contraseña y devuelve el rol. No agregamos JWT ni Spring Security porque no era el foco de esta etapa.
 

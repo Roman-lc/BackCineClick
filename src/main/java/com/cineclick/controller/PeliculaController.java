@@ -8,6 +8,7 @@ import com.cineclick.dto.PeliculaDestacadaDTO;
 import com.cineclick.dto.PeliculaRequestDTO;
 import com.cineclick.dto.PeliculaResponseDTO;
 import com.cineclick.model.Genero;
+import com.cineclick.service.AccesoCliente;
 import com.cineclick.service.ListaEsperaService;
 import com.cineclick.service.PeliculaService;
 import jakarta.validation.Valid;
@@ -36,6 +37,7 @@ public class PeliculaController {
 
     private final PeliculaService peliculaService;
     private final ListaEsperaService listaEsperaService;
+    private final AccesoCliente accesoCliente;
 
     @GetMapping
     public List<PeliculaResponseDTO> listar(
@@ -58,12 +60,14 @@ public class PeliculaController {
     @PostMapping("/{id}/lista-espera")
     @ResponseStatus(HttpStatus.CREATED)
     public ListaEsperaResponseDTO anotarEnListaEspera(@PathVariable Long id, @Valid @RequestBody ListaEsperaRequestDTO dto) {
+        accesoCliente.verificarCliente(dto.clienteId());
         return listaEsperaService.anotar(id, dto.clienteId());
     }
 
     @DeleteMapping("/{id}/lista-espera/{clienteId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void quitarDeListaEspera(@PathVariable Long id, @PathVariable Long clienteId) {
+        accesoCliente.verificarCliente(clienteId);
         listaEsperaService.quitar(id, clienteId);
     }
 

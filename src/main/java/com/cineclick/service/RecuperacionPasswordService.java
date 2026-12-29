@@ -33,6 +33,7 @@ public class RecuperacionPasswordService {
     private final PasswordEncoder passwordEncoder;
     private final LimitadorDeIntentos limitador;
     private final ProteccionCuentasDemo proteccionDemo;
+    private final SesionService sesionService;
     private final Clock reloj;
 
     @Value("${cineclick.frontend.url:http://localhost:5173}")
@@ -60,6 +61,7 @@ public class RecuperacionPasswordService {
         usuario.setPassword(passwordEncoder.encode(nuevaPassword));
         usuario.setContrasenaModificadaEn(ahora);
         registro.setUsadoEn(ahora);
+        sesionService.cerrarTodas(usuario.getId());
         return usuario.getEmail();
     }
 
