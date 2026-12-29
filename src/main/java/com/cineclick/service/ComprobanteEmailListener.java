@@ -26,15 +26,17 @@ public class ComprobanteEmailListener {
         Pago pago = pagoRepository.findById(evento.pagoId()).orElse(null);
         if (pago == null || pago.getEstado() != com.cineclick.model.EstadoPago.APROBADO || pago.getComprobanteEnviadoEn() != null) return;
         String email = pago.getCompra().getCliente().getUsuario().getEmail();
+        if (emailService.motivoSinEnvio(email).isPresent()) return;
         try {
             byte[] pdf = pdfService.generar(pago);
-            emailService.enviarAdjunto(email, "Tu comprobante de CineClick - Compra " + pago.getCompra().getId(),
+            boolean enviado = emailService.enviarAdjunto(email, "Tu comprobante de CineClick - Compra " + pago.getCompra().getId(),
                 "¡Gracias por tu compra! Adjuntamos tu comprobante interno en PDF. Este documento no es una factura fiscal.",
                 pdf, "comprobante-cineclick-" + pago.getCompra().getId() + ".pdf");
+            if (!enviado) return;
             pago.setComprobanteEnviadoEn(LocalDateTime.now());
             pagoRepository.save(pago);
         } catch (Exception e) {
-            log.error("No se pudo enviar el comprobante del pago {}. Revisar la configuracion SMTP y los logs del backend.", pago.getId(), e);
+            log.error("No se pudo enviar el comprobante del pago {}. Revisar BREVO_API_KEY, MAIL_REMITENTE y los registros de Brevo.", pago.getId(), e);
         }
     }
 }

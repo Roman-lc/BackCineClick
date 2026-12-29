@@ -51,6 +51,11 @@ public class GlobalExceptionHandler {
         return construirRespuesta(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request.getRequestURI(), List.of());
     }
 
+    @ExceptionHandler(ServicioNoDisponibleException.class)
+    public ResponseEntity<ErrorResponseDTO> manejarNoDisponible(ServicioNoDisponibleException ex, HttpServletRequest request) {
+        return construirRespuesta(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), request.getRequestURI(), List.of());
+    }
+
     @ExceptionHandler(AccesoDenegadoException.class)
     public ResponseEntity<ErrorResponseDTO> manejarAccesoDenegado(AccesoDenegadoException ex, HttpServletRequest request) {
         return construirRespuesta(HttpStatus.FORBIDDEN, ex.getMessage(), request.getRequestURI(), List.of());

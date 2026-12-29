@@ -111,6 +111,7 @@ public class CambioEmailService {
     }
 
     private void generarYEnviar(Usuario usuario, String emailNuevo) {
+        emailService.exigirDisponible(emailNuevo);
         String token = TokensSeguros.generar();
         tokenRepository.deleteByUsuarioId(usuario.getId());
         tokenRepository.flush();

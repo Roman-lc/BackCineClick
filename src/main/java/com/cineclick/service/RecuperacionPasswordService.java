@@ -42,6 +42,11 @@ public class RecuperacionPasswordService {
     @Transactional
     public void solicitar(String email, HttpServletRequest request) {
         limitador.verificarYRegistrar(LimitadorDeIntentos.clave("recuperar", email, request), MAXIMO_PEDIDOS, VENTANA_PEDIDOS);
+        // El tope por casilla solo lo alcanza un mail registrado: avisarlo revelaria que la cuenta existe
+        if (emailService.motivoSinEnvio(email).filter(m -> m == MotivoSinEnvio.CUPO_POR_DESTINO).isPresent()) {
+            return;
+        }
+        emailService.exigirDisponible(email);
         usuarioRepository.findByEmailIgnoreCase(email.trim())
             .filter(Usuario::isActivo)
             .filter(usuario -> !proteccionDemo.esDemo(usuario))

@@ -29,7 +29,7 @@ La API queda en `http://localhost:8080`. La primera vez que arranca con la base 
 
 ## Configuración
 
-Todo está en `src/main/resources/application.properties`. Cualquier valor se puede cambiar sin tocar el archivo con una variable de entorno (Spring la toma con mayúsculas y guiones bajos: `SERVER_PORT=8081`) o con un argumento (`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`). No hay secretos ni archivo `.env`.
+Todo está en `src/main/resources/application.properties`. Cualquier valor se puede cambiar sin tocar el archivo con una variable de entorno (Spring la toma con mayúsculas y guiones bajos: `SERVER_PORT=8081`) o con un argumento (`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`). El único secreto es la clave del servicio de mails, que es opcional y va en una variable de entorno.
 
 | Propiedad | Por defecto | Qué hace |
 |---|---|---|
@@ -41,10 +41,11 @@ Todo está en `src/main/resources/application.properties`. Cualquier valor se pu
 | `cineclick.funciones.minutos-limpieza` | `20` | Margen entre funciones de una sala |
 | `cineclick.funciones.minutos-publicidad` | `15` | Publicidad antes de la película (para estimar el fin en la doble función) |
 | `cineclick.combinables.margen-minutos` / `ventana-horas` | `10` / `3` | Doble función: margen mínimo entre una y otra y ventana de búsqueda |
-| `cineclick.limite.pedidos-por-minuto` | `20` | Límite por IP de los formularios públicos (búsqueda de compra, arrepentimiento, soporte) |
+| `cineclick.limite.pedidos-por-minuto` | `20` | Límite por IP de los formularios públicos (búsqueda de compra, arrepentimiento, soporte, recuperar contraseña) |
+| `BREVO_API_KEY` y `MAIL_REMITENTE` (variables de entorno) | vacías | Activan los mails ([cómo configurarlos](CONFIGURAR_EMAIL.md)). Sin ellas no se envía nada |
+| `cineclick.mail.maximo-por-dia` / `maximo-por-destino` | `200` / `5` | Tope diario de mails, en total y por casilla |
 | `cineclick.ingreso.minutos-antes` / `minutos-despues` | `60` / `30` | Ventana de ingreso para validar entradas |
-| `spring.mail.*` (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) | Gmail por SMTP | Cuenta que manda los correos de recuperación y el comprobante. Ver `CONFIGURAR_EMAIL.md` |
-| `cineclick.frontend.url` (`CINECLICK_FRONTEND_URL`) | `http://localhost:5173` | Base del enlace `/restablecer?token=...` del correo de recuperación |
+| `cineclick.frontend.url` (`CINECLICK_FRONTEND_URL`) | `http://localhost:5173` | Base del enlace `/restablecer?token=...` del correo de recuperación y de los demás enlaces |
 
 ## Datos de demo (seed)
 
@@ -93,7 +94,8 @@ Al arrancar, `MigracionDatos` actualiza bases de versiones anteriores (enums, vi
 El `Dockerfile` arma la imagen para la demo pública. A diferencia del uso local:
 
 - La base es en memoria: cada arranque vuelve a crear los datos de ejemplo y borra lo que cargaron los visitantes.
-- No manda emails (`MAIL_USERNAME` vacío) y la consola de H2 está apagada.
+- La consola de H2 está apagada.
+- Manda emails solo si el hosting define `BREVO_API_KEY`, `MAIL_REMITENTE` y `CINECLICK_FRONTEND_URL` ([cómo configurarlos](CONFIGURAR_EMAIL.md)).
 - El puerto sale de la variable `PORT` (por defecto, `8080`).
 
 ```bash
@@ -170,7 +172,7 @@ En `requests/cineclick-demo.http` hay ejemplos de todos los endpoints con las cu
 
 ## Recuperación de contraseña
 
-1. **`POST /api/auth/recuperar`** `{ "email" }`: responde siempre `202` con el mismo cuerpo, exista o no la cuenta, así no sirve para averiguar qué emails están registrados. Si la cuenta existe, genera un token y manda por correo (`EmailService`, SMTP) el enlace `{cineclick.frontend.url}/restablecer?token=...`. Límite: 3 pedidos por email e IP cada 15 minutos (`429`).
+1. **`POST /api/auth/recuperar`** `{ "email" }`: responde siempre `202` con el mismo cuerpo, exista o no la cuenta, así no sirve para averiguar qué emails están registrados. Si la cuenta existe, genera un token y manda por correo (`EmailService`, API de Brevo) el enlace `{cineclick.frontend.url}/restablecer?token=...`. Si la dirección es de ejemplo (`400`) o los mails no están disponibles (`503`), lo avisa, exista o no la cuenta. Límite: 3 pedidos por email e IP cada 15 minutos (`429`).
 2. **`GET /api/auth/recuperar/{token}`**: `204` si el enlace sirve; `404` ("Este enlace venció o ya se usó") si venció, ya se usó o no existe. El front lo consulta al abrir el enlace, antes de mostrar el formulario.
 3. **`POST /api/auth/restablecer`** `{ "token", "password" }`: valida el token y los mismos requisitos de contraseña que el registro, guarda la nueva con BCrypt, marca el token como usado y devuelve `{ mensaje, email }` (el front precarga el email en el login).
 
@@ -257,11 +259,11 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 63 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). `EmailService` está reemplazado por un mock en los tests, así que no se manda ningún correo real.
+Son 71 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). Los mails se prueban contra un mock de `EmailService` o un Brevo simulado (`EmailTests`), así que no se manda ningún correo real.
 
 ## Limitaciones conocidas
 
-- **Correos solo para recuperación y comprobante.** Se mandan por SMTP (ver `CONFIGURAR_EMAIL.md`) el enlace de recuperación de contraseña y el comprobante en PDF de cada pago aprobado. Los códigos de arrepentimiento y soporte se siguen mostrando solo en pantalla. Si el SMTP no está configurado o falla, el error queda en el log y la API responde igual.
+- **Correos solo para la cuenta y el comprobante.** Se mandan por la API de Brevo (ver `CONFIGURAR_EMAIL.md`) los enlaces para recuperar la contraseña y confirmar un cambio de email, el aviso de ese cambio y el comprobante en PDF de cada pago aprobado. Los códigos de arrepentimiento y soporte se siguen mostrando solo en pantalla. Si Brevo falla, el error queda en el log y la API responde igual. El registro no verifica que el mail sea de quien lo escribe; por eso hay topes diarios.
 - **Los límites de intentos viven en memoria.** El contador de logins fallidos y de pedidos de recuperación se pierde al reiniciar el backend y no se comparte entre varias instancias.
 - **El tiempo de respuesta de `POST /api/auth/recuperar` puede delatar si el email existe.** El cuerpo y el código son los mismos, pero cuando la cuenta existe el correo se manda dentro del mismo pedido y tarda más. Se resolvería mandándolo en segundo plano.
 - **Pagos simulados.** No hay pasarela de pagos.
