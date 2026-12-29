@@ -13,6 +13,8 @@ public interface ClienteRepository extends JpaRepository<Cliente, Long> {
 
     Optional<Cliente> findByUsuarioId(Long usuarioId);
 
+    Optional<Cliente> findFirstByOrderByIdAsc();
+
     @Query("""
         select c from Cliente c join fetch c.usuario u
         where (lower(u.email) like :sufijo1 or lower(u.email) like :sufijo2)
