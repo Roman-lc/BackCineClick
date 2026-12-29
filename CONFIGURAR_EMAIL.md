@@ -1,37 +1,42 @@
 # Configurar el envío de emails de CineClick
 
-El backend usa Gmail por SMTP. No guardes la contraseña ni la contraseña de aplicación en este repositorio.
+El backend manda dos mails: el comprobante en PDF después de cada pago aprobado y el enlace para recuperar la contraseña. Usa la API HTTPS de [Brevo](https://www.brevo.com), no SMTP, porque algunos hostings gratuitos bloquean los puertos SMTP.
 
-## 1. Preparar Gmail
-1. Activá la verificación en dos pasos en la cuenta Gmail que enviará los correos.
-2. Generá una contraseña de aplicación desde la configuración de seguridad de Google.
-3. Usá esa contraseña de aplicación (no la contraseña normal de Gmail) como `MAIL_PASSWORD`.
+Es opcional: sin configurar, la app funciona igual y no se envía nada.
 
-## 2. Configurar variables en Windows PowerShell
+## 1. Preparar Brevo
 
-Abrí PowerShell y ejecutá estos comandos, reemplazando los valores por los tuyos:
+1. Creá una cuenta en el plan gratuito (300 mails por día).
+2. Agregá un remitente en la sección de remitentes y dominios. Brevo manda un código a esa dirección para verificarla. No hace falta un dominio propio: si el remitente es de Gmail u otro servicio gratuito, Brevo lo reemplaza por una dirección suya al enviar.
+3. Generá una clave de API (no la clave SMTP).
+4. En Seguridad, Authorized IPs, revisá que no esté activo el bloqueo de IP desconocidas: los hostings gratuitos suelen cambiar de IP.
+
+## 2. Configurar las variables de entorno
+
+| Variable | Valor |
+|---|---|
+| `BREVO_API_KEY` | La clave de API |
+| `MAIL_REMITENTE` | La dirección verificada en Brevo |
+| `CINECLICK_FRONTEND_URL` | La dirección pública del front, por ejemplo `https://mi-demo.example` |
+
+En el hosting se cargan en la configuración del servicio. Para probar en Windows PowerShell:
 
 ```powershell
-$env:MAIL_HOST = "smtp.gmail.com"
-$env:MAIL_PORT = "587"
-$env:MAIL_USERNAME = "tu-cuenta@gmail.com"
-$env:MAIL_PASSWORD = "TU_CONTRASENA_DE_APLICACION"
-$env:CINECLICK_FRONTEND_URL = "http://localhost:5173"
-```
-
-Estas variables quedan configuradas en esa ventana de PowerShell. Iniciá el backend desde esa misma ventana:
-
-```powershell
-cd C:\Proyectos\CineClick
+$env:BREVO_API_KEY = "tu-clave"
+$env:MAIL_REMITENTE = "tu-remitente@gmail.com"
 .\mvnw.cmd spring-boot:run
 ```
 
-No pegues tu contraseña de aplicación en el chat ni la agregues a `application.properties`, `.env` o Git.
+No guardes la clave en `application.properties` ni en Git.
 
 ## 3. Probar
-- En el login, elegí “¿Olvidaste tu contraseña?” e ingresá un email registrado.
-- El enlace vence a los 30 minutos y se puede usar una sola vez.
-- Después de un pago aprobado, el backend envía un PDF al email registrado.
-- El PDF está identificado como comprobante interno y no como factura fiscal.
 
-Si no configurás Gmail, el resto del backend puede arrancar, pero los correos no se van a poder enviar.
+- Creá una cuenta con tu mail, comprá una entrada y revisá que llegue el PDF (mirá también en spam). Está identificado como comprobante interno, no como factura fiscal.
+- En el login, elegí "¿Olvidaste tu contraseña?". El enlace vence a los 30 minutos y se usa una sola vez.
+
+## Límites de la demo
+
+- Las cuentas de prueba (`@cineclick.com`, `@correo.example`) y los dominios de ejemplo nunca reciben mails.
+- Hay un tope de 200 mails por día en total y 5 por casilla (`cineclick.mail.maximo-por-dia` y `cineclick.mail.maximo-por-destino`). Se cuentan en memoria y vuelven a cero al reiniciar.
+- La recuperación de contraseña también tiene el límite de pedidos por IP.
+- Si Brevo falla, la compra se confirma igual y el error queda en los logs.

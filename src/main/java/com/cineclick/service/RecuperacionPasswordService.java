@@ -30,8 +30,26 @@ public class RecuperacionPasswordService {
     @Value("${cineclick.frontend.url:http://localhost:5173}")
     private String frontendUrl;
 
+    /**
+     * Manda el enlace si el mail esta registrado y devuelve el texto para el usuario. El texto no cambia segun
+     * este registrado o no; solo es distinto cuando el motivo no revela nada (las cuentas de prueba son publicas).
+     */
     @Transactional
-    public void solicitar(String email) {
+    public String solicitar(String email) {
+        MotivoSinEnvio motivo = emailService.motivoSinEnvio(email).orElse(null);
+        if (motivo == MotivoSinEnvio.CUENTA_DE_EJEMPLO) {
+            return "Las cuentas de prueba no reciben mails. Creá una cuenta con tu correo para probar la recuperación.";
+        }
+        if (motivo == MotivoSinEnvio.DESACTIVADO || motivo == MotivoSinEnvio.CUPO_DIARIO) {
+            return "El envío de mails no está disponible en este momento. Probá más tarde.";
+        }
+        if (motivo == null) {
+            enviarEnlace(email);
+        }
+        return "Si el correo está registrado, recibirás un enlace para cambiar tu contraseña.";
+    }
+
+    private void enviarEnlace(String email) {
         usuarioRepository.findByEmailIgnoreCase(email.trim()).ifPresent(usuario -> {
             byte[] bytes = new byte[32];
             RANDOM.nextBytes(bytes);

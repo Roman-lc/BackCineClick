@@ -1,53 +1,91 @@
 package com.cineclick.service;
 
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.MimeMessage;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.util.HtmlUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+// Envia por la API HTTPS de Brevo y no por SMTP: hay hostings gratuitos que bloquean los puertos SMTP.
+// Sin BREVO_API_KEY o MAIL_REMITENTE no se envia nada y el resto de la app funciona igual.
 @Service
-@RequiredArgsConstructor
 public class EmailService {
-    private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username:}")
-    private String remitente;
+    private final RestClient cliente;
+    private final CupoDeEmails cupo;
+    private final String apiKey;
+    private final String remitente;
 
-    public void enviar(String destino, String asunto, String texto) {
-        if (remitente == null || remitente.isBlank()) {
-            throw new IllegalStateException("Falta configurar MAIL_USERNAME");
-        }
-        try {
-            MimeMessage mensaje = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
-            helper.setFrom(remitente);
-            helper.setTo(destino);
-            helper.setSubject(asunto);
-            helper.setText(texto, false);
-            mailSender.send(mensaje);
-        } catch (MessagingException e) {
-            throw new IllegalStateException("No se pudo preparar el email", e);
-        }
+    public EmailService(
+        CupoDeEmails cupo,
+        @Value("${cineclick.mail.url}") String url,
+        @Value("${cineclick.mail.brevo-api-key:}") String apiKey,
+        @Value("${cineclick.mail.remitente:}") String remitente
+    ) {
+        this.cupo = cupo;
+        this.apiKey = apiKey.trim();
+        this.remitente = remitente.trim();
+        // El envio ocurre dentro del pedido del usuario: si Brevo no responde, no lo hacemos esperar de mas
+        SimpleClientHttpRequestFactory conexion = new SimpleClientHttpRequestFactory();
+        conexion.setConnectTimeout(Duration.ofSeconds(3));
+        conexion.setReadTimeout(Duration.ofSeconds(5));
+        this.cliente = RestClient.builder().baseUrl(url).requestFactory(conexion).build();
     }
 
-    public void enviarAdjunto(String destino, String asunto, String texto, byte[] archivo, String nombre) {
-        if (remitente == null || remitente.isBlank()) {
-            throw new IllegalStateException("Falta configurar MAIL_USERNAME");
+    /** Por que no se le puede mandar un mail a esta direccion ahora, o vacio si se puede. No gasta cupo. */
+    public Optional<MotivoSinEnvio> motivoSinEnvio(String destino) {
+        if (apiKey.isEmpty() || remitente.isEmpty()) {
+            return Optional.of(MotivoSinEnvio.DESACTIVADO);
         }
-        try {
-            MimeMessage mensaje = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(mensaje, true, "UTF-8");
-            helper.setFrom(remitente);
-            helper.setTo(destino);
-            helper.setSubject(asunto);
-            helper.setText(texto, false);
-            helper.addAttachment(nombre, new org.springframework.core.io.ByteArrayResource(archivo), "application/pdf");
-            mailSender.send(mensaje);
-        } catch (MessagingException e) {
-            throw new IllegalStateException("No se pudo preparar el email", e);
+        return cupo.revisar(destino);
+    }
+
+    /** Devuelve false si no correspondia enviarlo; lanza una excepcion si Brevo lo rechaza o no responde. */
+    public boolean enviar(String destino, String asunto, String texto) {
+        return enviar(destino, asunto, texto, null);
+    }
+
+    public boolean enviarAdjunto(String destino, String asunto, String texto, byte[] archivo, String nombre) {
+        return enviar(destino, asunto, texto,
+            Map.of("name", nombre, "content", Base64.getEncoder().encodeToString(archivo)));
+    }
+
+    private boolean enviar(String destino, String asunto, String texto, Map<String, String> adjunto) {
+        if (motivoSinEnvio(destino).isPresent() || !cupo.reservar(destino)) {
+            return false;
         }
+        Map<String, Object> mensaje = new HashMap<>();
+        mensaje.put("sender", Map.of("name", "CineClick (demo)", "email", remitente));
+        mensaje.put("to", List.of(Map.of("email", destino)));
+        mensaje.put("subject", asunto);
+        mensaje.put("textContent", texto);
+        mensaje.put("htmlContent", aHtml(texto));
+        if (adjunto != null) {
+            mensaje.put("attachment", List.of(adjunto));
+        }
+        cliente.post()
+            .uri("/v3/smtp/email")
+            .header("api-key", apiKey)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(mensaje)
+            .retrieve()
+            .toBodilessEntity();
+        return true;
+    }
+
+    private static String aHtml(String texto) {
+        String html = HtmlUtils.htmlEscape(texto, StandardCharsets.UTF_8.name())
+            .replaceAll("(https?://\\S+)", "<a href=\"$1\">$1</a>")
+            .replace("\n", "<br>");
+        return "<html><body><p>" + html + "</p></body></html>";
     }
 }

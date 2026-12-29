@@ -29,7 +29,7 @@ La API queda en `http://localhost:8080`. La primera vez que arranca con la base 
 
 ## Configuración
 
-Todo está en `src/main/resources/application.properties`. Cualquier valor se puede cambiar sin tocar el archivo con una variable de entorno (Spring la toma con mayúsculas y guiones bajos: `SERVER_PORT=8081`) o con un argumento (`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`). No hay secretos ni archivo `.env`.
+Todo está en `src/main/resources/application.properties`. Cualquier valor se puede cambiar sin tocar el archivo con una variable de entorno (Spring la toma con mayúsculas y guiones bajos: `SERVER_PORT=8081`) o con un argumento (`./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8081`). El único secreto es la clave del servicio de mails, que es opcional y va en una variable de entorno.
 
 | Propiedad | Por defecto | Qué hace |
 |---|---|---|
@@ -41,7 +41,10 @@ Todo está en `src/main/resources/application.properties`. Cualquier valor se pu
 | `cineclick.funciones.minutos-limpieza` | `20` | Margen entre funciones de una sala |
 | `cineclick.funciones.minutos-publicidad` | `15` | Publicidad antes de la película (para estimar el fin en la doble función) |
 | `cineclick.combinables.margen-minutos` / `ventana-horas` | `10` / `3` | Doble función: margen mínimo entre una y otra y ventana de búsqueda |
-| `cineclick.limite.pedidos-por-minuto` | `20` | Límite por IP de los formularios públicos (búsqueda de compra, arrepentimiento, soporte) |
+| `cineclick.limite.pedidos-por-minuto` | `20` | Límite por IP de los formularios públicos (búsqueda de compra, arrepentimiento, soporte, recuperar contraseña) |
+| `BREVO_API_KEY` y `MAIL_REMITENTE` (variables de entorno) | vacías | Activan los mails ([cómo configurarlos](CONFIGURAR_EMAIL.md)). Sin ellas no se envía nada |
+| `CINECLICK_FRONTEND_URL` (variable de entorno) | `http://localhost:5173` | Dirección del front para el enlace de recuperar contraseña |
+| `cineclick.mail.maximo-por-dia` / `maximo-por-destino` | `200` / `5` | Tope diario de mails, en total y por casilla |
 | `cineclick.ingreso.minutos-antes` / `minutos-despues` | `60` / `30` | Ventana de ingreso para validar entradas |
 
 ## Datos de demo (seed)
@@ -210,10 +213,10 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 39 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos y la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas).
+Son 44 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos y la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas) y los mails (contra un Brevo simulado: nunca se envía uno real).
 
 ## Limitaciones conocidas
 
 - **Autenticación sin tokens.** El backend identifica al usuario por el encabezado `X-Usuario-Id`, que cualquiera puede falsificar. El control de administrador es básico, no seguridad real; un sistema en producción usaría sesiones o tokens firmados.
-- **Sin envío de mails.** Los códigos de arrepentimiento y soporte y las entradas se muestran en pantalla.
+- **Mails solo para el comprobante de compra y la recuperación de contraseña.** Los códigos de arrepentimiento y soporte y las entradas se muestran en pantalla. El registro no verifica que el mail sea de quien lo escribe; por eso hay topes diarios.
 - **Pagos simulados.** No hay pasarela de pagos.
