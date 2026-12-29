@@ -94,7 +94,8 @@ Al arrancar, `MigracionDatos` actualiza bases de versiones anteriores (enums, vi
 El `Dockerfile` arma la imagen para la demo pública. A diferencia del uso local:
 
 - La base es en memoria: cada arranque vuelve a crear los datos de ejemplo y borra lo que cargaron los visitantes.
-- No manda emails (`MAIL_USERNAME` vacío) y la consola de H2 está apagada.
+- La consola de H2 está apagada.
+- Manda emails solo si el hosting define `BREVO_API_KEY`, `MAIL_REMITENTE` y `CINECLICK_FRONTEND_URL` ([cómo configurarlos](CONFIGURAR_EMAIL.md)).
 - El puerto sale de la variable `PORT` (por defecto, `8080`).
 
 ```bash
@@ -258,7 +259,7 @@ Todos los errores devuelven el mismo formato JSON:
 ./mvnw test
 ```
 
-Son 69 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). Los mails se prueban contra un mock de `EmailService` o un Brevo simulado (`EmailTests`), así que no se manda ningún correo real.
+Son 71 tests de integración que levantan la app con una base en memoria y sus propios datos (`DatosDePrueba`, perfil `test`, sin el seed de demo). Cubren el CRUD, las validaciones y los códigos de error, el flujo de compra, las reglas de promociones (incluido el tope con pagos simultáneos), el arrepentimiento, la doble función, las métricas, el acceso de administrador en cada grupo de endpoints, BCrypt, las compras del admin, los horarios redondos, la validación de entradas (cada resultado y cada motivo, con un reloj de prueba, y dos validaciones simultáneas), el límite de intentos de login, la aceptación de términos en el registro la recuperación de contraseña (misma respuesta con un email inexistente, token usado, vencido o reemplazado por uno nuevo, y login con la contraseña nueva) y Mi cuenta (que un usuario no pueda tocar los datos de otro, el cambio de email que se aplica recién al confirmar, el cambio de contraseña, el export sin la contraseña, la eliminación con sus compras y reservas, y la última cuenta admin). Los mails se prueban contra un mock de `EmailService` o un Brevo simulado (`EmailTests`), así que no se manda ningún correo real.
 
 ## Limitaciones conocidas
 

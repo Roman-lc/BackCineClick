@@ -9,12 +9,12 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=compilar /codigo/app/ ./
 
-# Sin MAIL_USERNAME la app no intenta mandar emails. La consola de H2 no tiene que quedar publica.
+# Los emails solo se mandan si el hosting define BREVO_API_KEY y MAIL_REMITENTE (ver CONFIGURAR_EMAIL.md).
+# La consola de H2 no tiene que quedar publica.
 ENV SPRING_DATASOURCE_URL="jdbc:h2:mem:cineclick;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1" \
     SPRING_H2_CONSOLE_ENABLED=false \
     SERVER_FORWARD_HEADERS_STRATEGY=native \
     SERVER_COMPRESSION_ENABLED=true \
-    MAIL_USERNAME="" \
     PORT=8080
 
 # Guarda las clases ya cargadas (CDS): el arranque tarda menos de la mitad
