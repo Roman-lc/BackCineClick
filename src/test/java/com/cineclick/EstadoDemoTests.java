@@ -16,7 +16,7 @@ import static org.mockito.Mockito.when;
 class EstadoDemoTests {
 
     private final ClienteRepository clientes = mock(ClienteRepository.class);
-    private final DemoController controller = new DemoController(clientes);
+    private final DemoController controller = new DemoController(clientes, null, null);
 
     @Test
     void mientrasNoHayDatosLaDemoNoEstaLista() {

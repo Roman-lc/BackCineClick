@@ -3,6 +3,8 @@ package com.cineclick.service;
 import com.cineclick.exception.DemasiadasSolicitudesException;
 import com.cineclick.exception.ReglaNegocioException;
 import com.cineclick.exception.ServicioNoDisponibleException;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -24,16 +26,19 @@ import java.util.Optional;
 public class EmailService {
 
     private final RestClient cliente;
+    private final ObjectMapper json;
     private final CupoDeEmails cupo;
     private final String apiKey;
     private final String remitente;
 
     public EmailService(
+        ObjectMapper json,
         CupoDeEmails cupo,
         @Value("${cineclick.mail.url}") String url,
         @Value("${cineclick.mail.brevo-api-key:}") String apiKey,
         @Value("${cineclick.mail.remitente:}") String remitente
     ) {
+        this.json = json;
         this.cupo = cupo;
         this.apiKey = apiKey.trim();
         this.remitente = remitente.trim();
@@ -42,6 +47,11 @@ public class EmailService {
         conexion.setConnectTimeout(Duration.ofSeconds(3));
         conexion.setReadTimeout(Duration.ofSeconds(5));
         this.cliente = RestClient.builder().baseUrl(url).requestFactory(conexion).build();
+    }
+
+    /** Si el envio esta configurado y queda cupo por hoy. */
+    public boolean disponible() {
+        return !apiKey.isEmpty() && !remitente.isEmpty() && cupo.quedaPorHoy();
     }
 
     /** Por que no se le puede mandar un mail a esta direccion ahora, o vacio si se puede. No gasta cupo. */
@@ -92,10 +102,19 @@ public class EmailService {
             .uri("/v3/smtp/email")
             .header("api-key", apiKey)
             .contentType(MediaType.APPLICATION_JSON)
-            .body(mensaje)
+            // Ya serializado, para que viaje con Content-Length y no en partes, que no todas las API aceptan
+            .body(aJson(mensaje))
             .retrieve()
             .toBodilessEntity();
         return true;
+    }
+
+    private byte[] aJson(Map<String, Object> mensaje) {
+        try {
+            return json.writeValueAsBytes(mensaje);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("No se pudo armar el mail", e);
+        }
     }
 
     private static String aHtml(String texto) {

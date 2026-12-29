@@ -27,6 +27,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -68,7 +69,8 @@ class EmailTests {
     static void configurar(DynamicPropertyRegistry propiedades) throws IOException {
         brevo = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         brevo.createContext("/v3/smtp/email", pedido -> {
-            if ("clave-de-prueba".equals(pedido.getRequestHeaders().getFirst("api-key"))) {
+            if ("clave-de-prueba".equals(pedido.getRequestHeaders().getFirst("api-key"))
+                && pedido.getRequestHeaders().containsKey("Content-Length")) {
                 ENVIADOS.add(JSON.readTree(pedido.getRequestBody()));
             }
             pedido.sendResponseHeaders(respuestaDeBrevo, -1);
@@ -89,6 +91,8 @@ class EmailTests {
 
     @BeforeEach
     void limpiar() {
+        // El cliente por defecto no puede leer un 401 a un POST
+        rest.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
         ENVIADOS.clear();
         respuestaDeBrevo = 201;
     }
@@ -167,6 +171,41 @@ class EmailTests {
         assertThat(enlaceDelMail()).startsWith("http://localhost:5173/cuenta/confirmar-email?token=");
         assertThat(cambiarEmail(sesion, "otra@cineclick.com").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(ENVIADOS).hasSize(1);
+    }
+
+    @Test
+    void elVisitantePideElComprobanteDeSuCompraEnSuMail() {
+        LoginResponseDTO cuentaDePrueba = registrar("demo-" + UUID.randomUUID() + "@cineclick.com");
+        Long compraId = comprar(cuentaDePrueba);
+        assertThat(ENVIADOS).isEmpty();
+        assertThat(rest.getForObject("/api/demo/mails", String.class)).contains("\"activos\":true");
+
+        String visitante = emailNuevo();
+        assertThat(pedirComprobante(cuentaDePrueba, compraId, visitante).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(ENVIADOS).hasSize(1);
+        assertThat(ENVIADOS.get(0).at("/to/0/email").asText()).isEqualTo(visitante);
+        assertThat(ENVIADOS.get(0).at("/attachment/0/name").asText()).endsWith(compraId + ".pdf");
+
+        LoginResponseDTO otro = registrar(emailNuevo());
+        LoginResponseDTO admin = login("admin@cineclick.com", "admin123");
+        assertThat(pedirComprobante(otro, compraId, visitante).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(pedirComprobante(admin, compraId, visitante).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(rest.postForEntity("/api/demo/compras/" + compraId + "/comprobante", Map.of("email", visitante), String.class).getStatusCode())
+            .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(pedirComprobante(cuentaDePrueba, compraId, "no-es-un-mail").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(ENVIADOS).hasSize(1);
+
+        respuestaDeBrevo = 500;
+        assertThat(pedirComprobante(cuentaDePrueba, compraId, emailNuevo()).getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        respuestaDeBrevo = 201;
+        for (int i = 0; i < 3; i++) {
+            assertThat(pedirComprobante(cuentaDePrueba, compraId, emailNuevo()).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        }
+        assertThat(pedirComprobante(cuentaDePrueba, compraId, emailNuevo()).getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    private ResponseEntity<String> pedirComprobante(LoginResponseDTO sesion, Long compraId, String email) {
+        return rest.postForEntity("/api/demo/compras/" + compraId + "/comprobante", conSesion(sesion, Map.of("email", email)), String.class);
     }
 
     private static String emailNuevo() {
