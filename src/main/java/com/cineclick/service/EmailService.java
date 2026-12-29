@@ -7,11 +7,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.HtmlUtils;
 
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
@@ -43,8 +44,9 @@ public class EmailService {
         this.apiKey = apiKey.trim();
         this.remitente = remitente.trim();
         // El envio ocurre dentro del pedido del usuario: si Brevo no responde, no lo hacemos esperar de mas
-        SimpleClientHttpRequestFactory conexion = new SimpleClientHttpRequestFactory();
-        conexion.setConnectTimeout(Duration.ofSeconds(3));
+        // El cliente por defecto oculta el cuerpo de un 401, que es donde Brevo explica el rechazo
+        JdkClientHttpRequestFactory conexion = new JdkClientHttpRequestFactory(
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
         conexion.setReadTimeout(Duration.ofSeconds(5));
         this.cliente = RestClient.builder().baseUrl(url).requestFactory(conexion).build();
     }
