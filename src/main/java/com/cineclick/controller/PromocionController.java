@@ -1,5 +1,6 @@
 package com.cineclick.controller;
 
+import com.cineclick.config.InterceptorAdmin;
 import com.cineclick.config.SoloAdmin;
 import com.cineclick.dto.EstadoRequestDTO;
 import com.cineclick.dto.PromocionRequestDTO;
@@ -15,8 +16,8 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,12 +34,12 @@ public class PromocionController {
 
     @SoloAdmin
     @GetMapping
-    public List<PromocionResponseDTO> listar(@RequestHeader(value = "X-Usuario-Id", required = false) Long usuarioId) {
+    public List<PromocionResponseDTO> listar(@RequestAttribute(name = InterceptorAdmin.USUARIO_ID, required = false) Long usuarioId) {
         return promocionService.listarTodas(usuarioId);
     }
 
     @GetMapping("/vigentes")
-    public List<PromocionResponseDTO> listarVigentes(@RequestHeader(value = "X-Usuario-Id", required = false) Long usuarioId) {
+    public List<PromocionResponseDTO> listarVigentes(@RequestAttribute(name = InterceptorAdmin.USUARIO_ID, required = false) Long usuarioId) {
         return promocionService.listarVigentes(usuarioId);
     }
 

@@ -1,5 +1,8 @@
 package com.cineclick.service;
 
+import com.cineclick.exception.DemasiadasSolicitudesException;
+import com.cineclick.exception.ReglaNegocioException;
+import com.cineclick.exception.ServicioNoDisponibleException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -47,6 +50,19 @@ public class EmailService {
             return Optional.of(MotivoSinEnvio.DESACTIVADO);
         }
         return cupo.revisar(destino);
+    }
+
+    /** Para los mails que el usuario se queda esperando: le explica por que no le va a llegar. */
+    public void exigirDisponible(String destino) {
+        MotivoSinEnvio motivo = motivoSinEnvio(destino).orElse(null);
+        if (motivo == null) {
+            return;
+        }
+        throw switch (motivo) {
+            case CUENTA_DE_EJEMPLO -> new ReglaNegocioException("Las direcciones de ejemplo no reciben mails. Usá tu correo para probarlo.");
+            case CUPO_POR_DESTINO -> new DemasiadasSolicitudesException("Esa dirección ya recibió el máximo de mails por hoy. Probá mañana.");
+            case DESACTIVADO, CUPO_DIARIO -> new ServicioNoDisponibleException("El envío de mails no está disponible en este momento. Probá más tarde.");
+        };
     }
 
     /** Devuelve false si no correspondia enviarlo; lanza una excepcion si Brevo lo rechaza o no responde. */

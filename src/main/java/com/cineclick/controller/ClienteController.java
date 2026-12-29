@@ -5,6 +5,7 @@ import com.cineclick.dto.ClienteRequestDTO;
 import com.cineclick.dto.ClienteResponseDTO;
 import com.cineclick.dto.CompraResponseDTO;
 import com.cineclick.dto.ListaEsperaResponseDTO;
+import com.cineclick.service.AccesoCliente;
 import com.cineclick.service.ClienteService;
 import com.cineclick.service.CompraService;
 import com.cineclick.service.ListaEsperaService;
@@ -33,6 +34,7 @@ public class ClienteController {
     private final ClienteService clienteService;
     private final CompraService compraService;
     private final ListaEsperaService listaEsperaService;
+    private final AccesoCliente accesoCliente;
 
     @SoloAdmin
     @GetMapping
@@ -67,11 +69,13 @@ public class ClienteController {
 
     @GetMapping("/{id}/compras")
     public List<CompraResponseDTO> listarCompras(@PathVariable Long id) {
+        accesoCliente.verificarCliente(id);
         return compraService.listarPorCliente(id);
     }
 
     @GetMapping("/{id}/lista-espera")
     public List<ListaEsperaResponseDTO> listarListaEspera(@PathVariable Long id) {
+        accesoCliente.verificarCliente(id);
         return listaEsperaService.listarPorCliente(id);
     }
 }

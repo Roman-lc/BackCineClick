@@ -1,6 +1,6 @@
 # Configurar el envío de emails de CineClick
 
-El backend manda dos mails: el comprobante en PDF después de cada pago aprobado y el enlace para recuperar la contraseña. Usa la API HTTPS de [Brevo](https://www.brevo.com), no SMTP, porque algunos hostings gratuitos bloquean los puertos SMTP.
+El backend manda el comprobante en PDF después de cada pago aprobado, el enlace para recuperar la contraseña y los mails del cambio de email de Mi cuenta. Usa la API HTTPS de [Brevo](https://www.brevo.com), no SMTP, porque algunos hostings gratuitos bloquean los puertos SMTP.
 
 Es opcional: sin configurar, la app funciona igual y no se envía nada.
 
@@ -38,5 +38,5 @@ No guardes la clave en `application.properties` ni en Git.
 
 - Las cuentas de prueba (`@cineclick.com`, `@correo.example`) y los dominios de ejemplo nunca reciben mails.
 - Hay un tope de 200 mails por día en total y 5 por casilla (`cineclick.mail.maximo-por-dia` y `cineclick.mail.maximo-por-destino`). Se cuentan en memoria y vuelven a cero al reiniciar.
-- La recuperación de contraseña también tiene el límite de pedidos por IP.
+- La recuperación de contraseña y el cambio de email tienen además un límite de 3 pedidos cada 15 minutos.
 - Si Brevo falla, la compra se confirma igual y el error queda en los logs.
