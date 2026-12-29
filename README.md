@@ -9,6 +9,10 @@
 
 Backend de CineClick, una app de venta de entradas de cine, para el TPO de Aplicaciones Interactivas: API REST con Spring Boot y base de datos SQL. El frontend (React) está en [Roman-lc/FrontCineClick](https://github.com/Roman-lc/FrontCineClick).
 
+**[Abrir la demo](https://cineclick-demo.vercel.app)** · Si el servidor está apagado, tarda unos segundos en arrancar. La presentación, el recorrido y las capturas están en el [README del frontend](https://github.com/Roman-lc/FrontCineClick#readme).
+
+**Equipo:** [Roman](https://github.com/Roman-lc), [Gianluca](https://github.com/malfattigianluca), [Lucas](https://github.com/LucasGagliani) y [Rodrigo](https://github.com/RodriNaco). El backend lo hicimos entre los cuatro desde una misma computadora. Por eso el autor que figura en los commits no refleja quién participó.
+
 **Stack:** Java 21, Spring Boot 3.3 (Web, Data JPA, Validation), H2, Lombok, Maven y `spring-security-crypto` (solo para BCrypt).
 
 ## Requisitos
@@ -18,8 +22,8 @@ Backend de CineClick, una app de venta de entradas de cine, para el TPO de Aplic
 ## Levantar desde cero
 
 ```bash
-git clone https://github.com/LucasGagliani/CineClick.git
-cd CineClick
+git clone https://github.com/Roman-lc/BackCineClick.git
+cd BackCineClick
 ./mvnw spring-boot:run
 ```
 
