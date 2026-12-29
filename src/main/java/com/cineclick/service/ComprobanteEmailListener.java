@@ -29,9 +29,9 @@ public class ComprobanteEmailListener {
         if (emailService.motivoSinEnvio(email).isPresent()) return;
         try {
             byte[] pdf = pdfService.generar(pago);
-            boolean enviado = emailService.enviarAdjunto(email, "Tu comprobante de CineClick - Compra " + pago.getCompra().getId(),
-                "¡Gracias por tu compra! Adjuntamos tu comprobante interno en PDF. Este documento no es una factura fiscal.",
-                pdf, "comprobante-cineclick-" + pago.getCompra().getId() + ".pdf");
+            boolean enviado = emailService.enviarAdjunto(email, "Tus entradas de CineClick - Compra " + pago.getCompra().getId(),
+                "¡Gracias por tu compra! En el PDF adjunto están tus entradas, cada una con su código QR, y el comprobante de pago. El comprobante no es una factura fiscal.",
+                pdf, "entradas-cineclick-" + pago.getCompra().getId() + ".pdf");
             if (!enviado) return;
             pago.setComprobanteEnviadoEn(LocalDateTime.now());
             pagoRepository.save(pago);

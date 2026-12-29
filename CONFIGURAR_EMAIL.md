@@ -1,6 +1,6 @@
 # Configurar el envío de emails de CineClick
 
-El backend manda el comprobante en PDF después de cada pago aprobado, el enlace para recuperar la contraseña y los mails del cambio de email de Mi cuenta. Usa la API HTTPS de [Brevo](https://www.brevo.com), no SMTP, porque algunos hostings gratuitos bloquean los puertos SMTP.
+El backend manda un PDF con las entradas y el comprobante después de cada pago aprobado, el enlace para recuperar la contraseña y los mails del cambio de email de Mi cuenta. Usa la API HTTPS de [Brevo](https://www.brevo.com), no SMTP, porque algunos hostings gratuitos bloquean los puertos SMTP.
 
 Es opcional: sin configurar, la app funciona igual y no se envía nada.
 
@@ -31,7 +31,7 @@ No guardes la clave en `application.properties` ni en Git.
 
 ## 3. Probar
 
-- Creá una cuenta con tu mail, comprá una entrada y revisá que llegue el PDF (mirá también en spam). Está identificado como comprobante interno, no como factura fiscal.
+- Creá una cuenta con tu mail, comprá una entrada y revisá que llegue el PDF (mirá también en spam). Trae cada entrada con su QR y un comprobante interno, no como factura fiscal.
 - En el login, elegí "¿Olvidaste tu contraseña?". El enlace vence a los 30 minutos y se usa una sola vez.
 
 ## Límites de la demo

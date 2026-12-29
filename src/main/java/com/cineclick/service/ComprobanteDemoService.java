@@ -50,17 +50,17 @@ public class ComprobanteDemoService {
 
         boolean enviado;
         try {
-            enviado = emailService.enviarAdjunto(destino, "Tu comprobante de prueba de CineClick - Compra " + compraId,
+            enviado = emailService.enviarAdjunto(destino, "Tus entradas de prueba de CineClick - Compra " + compraId,
                 "Este mail lo pidió alguien que está probando CineClick, un proyecto académico. La compra es de prueba: "
-                    + "no se cobró nada y las entradas no son reales.\n\nAdjuntamos el comprobante en PDF, que no es una factura fiscal.\n\n"
+                    + "no se cobró nada y las entradas no son reales.\n\nEn el PDF adjunto están las entradas, cada una con su código QR, y el comprobante, que no es una factura fiscal.\n\n"
                     + "Si no lo pediste, ignorá este mensaje: tu dirección no quedó guardada en CineClick.",
-                pdfService.generar(compra.getPago()), "comprobante-cineclick-" + compraId + ".pdf");
+                pdfService.generar(compra.getPago()), "entradas-cineclick-" + compraId + ".pdf");
         } catch (Exception e) {
             log.error("No se pudo enviar el comprobante de prueba de la compra {}", compraId, e);
             enviado = false;
         }
         if (!enviado) {
-            throw new ServicioNoDisponibleException("No pudimos mandar el comprobante. Probá de nuevo más tarde.");
+            throw new ServicioNoDisponibleException("No pudimos mandar las entradas. Probá de nuevo más tarde.");
         }
     }
 }

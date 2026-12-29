@@ -17,7 +17,14 @@ import com.cineclick.repository.PagoRepository;
 import com.cineclick.service.EmailService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.RGBLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
+import com.google.zxing.qrcode.QRCodeReader;
 import com.sun.net.httpserver.HttpServer;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +33,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -33,6 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -105,16 +114,26 @@ class EmailTests {
     }
 
     @Test
-    void laCompraMandaElComprobanteEnPdf() {
+    void laCompraMandaLasEntradasConSuQrYElComprobante() throws Exception {
         String email = emailNuevo();
-        Long compraId = comprar(registrar(email));
+        LoginResponseDTO sesion = registrar(email);
+        Long compraId = comprar(sesion);
 
         assertThat(ENVIADOS).hasSize(1);
         JsonNode mail = ENVIADOS.get(0);
         assertThat(mail.at("/to/0/email").asText()).isEqualTo(email);
         assertThat(mail.at("/sender/email").asText()).isEqualTo("remitente@ejemplo.com.ar");
-        assertThat(mail.at("/attachment/0/name").asText()).isEqualTo("comprobante-cineclick-" + compraId + ".pdf");
-        assertThat(new String(Base64.getDecoder().decode(mail.at("/attachment/0/content").asText()), 0, 5)).isEqualTo("%PDF-");
+        assertThat(mail.at("/attachment/0/name").asText()).isEqualTo("entradas-cineclick-" + compraId + ".pdf");
+        byte[] pdf = Base64.getDecoder().decode(mail.at("/attachment/0/content").asText());
+        String codigo = compraDe(sesion, compraId).entradas().get(0).codigoQr();
+        try (PDDocument documento = PDDocument.load(pdf)) {
+            assertThat(new PDFTextStripper().getText(documento)).contains("Wildwood", "Butaca ", codigo, "Comprobante de pago", "Total pagado");
+            BufferedImage hoja = new PDFRenderer(documento).renderImageWithDPI(0, 150);
+            int ancho = hoja.getWidth();
+            int alto = hoja.getHeight();
+            RGBLuminanceSource pixeles = new RGBLuminanceSource(ancho, alto, hoja.getRGB(0, 0, ancho, alto, null, 0, ancho));
+            assertThat(new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(pixeles))).getText()).isEqualTo(codigo);
+        }
         assertThat(pagoRepository.findByCompraId(compraId).orElseThrow().getComprobanteEnviadoEn()).isNotNull();
     }
 
@@ -257,6 +276,10 @@ class EmailTests {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(sesion.token());
         return new HttpEntity<>(cuerpo, headers);
+    }
+
+    private CompraResponseDTO compraDe(LoginResponseDTO sesion, Long compraId) {
+        return rest.exchange("/api/compras/" + compraId, HttpMethod.GET, conSesion(sesion, null), CompraResponseDTO.class).getBody();
     }
 
     private Long comprar(LoginResponseDTO sesion) {
