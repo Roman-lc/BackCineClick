@@ -21,10 +21,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
-import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,10 +41,9 @@ import java.util.Random;
 import java.util.Set;
 
 @Component
-@Order(2)
 @Profile("demo")
 @RequiredArgsConstructor
-public class DataSeeder implements ApplicationRunner {
+public class DataSeeder {
 
     private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
     private static final int DIAS_HACIA_ATRAS = 21;
@@ -66,9 +62,8 @@ public class DataSeeder implements ApplicationRunner {
     @Value("${cineclick.demo.semilla:20261101}")
     private long semilla;
 
-    @Override
     @Transactional
-    public void run(ApplicationArguments args) {
+    public void run() {
         LocalDateTime ahora = LocalDateTime.now().withSecond(0).withNano(0);
         LocalDate hoy = ahora.toLocalDate();
         boolean baseVacia = cineRepository.count() == 0 && peliculaRepository.count() == 0;

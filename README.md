@@ -148,7 +148,7 @@ Detalles de los endpoints nuevos:
 - **`GET /api/admin/metricas`** junta en un JSON todos los bloques del panel (resumen contra el período anterior, próximas funciones, ranking, conversión, por cine, franjas, promociones, tipos de entrada y asistencia). Las definiciones están en `MetricasService`: una venta es una compra confirmada; ingresos y entradas van por fecha de compra; la ocupación, por fecha de función y ponderada por capacidad.
 - **`POST /api/entradas/{codigo}/validar`** `{ "cineId": 1 }`: ver "Validación de entradas".
 
-- **`GET /api/demo/estado`** `{ lista, siembra }`: lo consulta la pantalla de carga del frontend. `lista` es `false` mientras el seed no terminó, y `siembra` cambia cada vez que se vuelven a crear los datos.
+- **`GET /api/demo/estado`** `{ lista, siembra }`: lo consulta la pantalla de carga del frontend. `lista` es `false` si no hay datos de demo, y `siembra` cambia cada vez que se vuelven a crear los datos.
 
 Los `DELETE` de cines, salas, películas, funciones y promociones borran el registro solo si no tiene datos asociados. Si los tiene, responden `409` con lo asociado en `detalles` y lo que corresponde es desactivarlo (`PATCH .../estado` con `{"activo": false}`) o, en una función, cancelarla.
 

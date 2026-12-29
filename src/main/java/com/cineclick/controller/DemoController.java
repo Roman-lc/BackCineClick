@@ -17,8 +17,7 @@ public class DemoController {
 
     private final ClienteRepository clienteRepository;
 
-    // El servidor acepta pedidos antes de que termine el seed, que guarda todo en una sola transaccion: si ya hay
-    // clientes, los datos estan completos. El registro del primero cambia con cada siembra, asi que la identifica.
+    // El registro del primer cliente cambia con cada siembra, asi que la identifica. Sin clientes no hay datos de demo.
     @GetMapping("/estado")
     public EstadoDemoDTO estado() {
         return clienteRepository.findFirstByOrderByIdAsc()
