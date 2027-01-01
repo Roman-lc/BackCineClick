@@ -38,6 +38,7 @@ public class ProgramadorDeFunciones {
 
     private static final int MINUTOS_PUBLICIDAD = 15;
     private static final int MAXIMO_POR_DIA = 5;
+    private static final int SALAS_POR_CINE = 3;
     private static final LocalTime ULTIMA_ENTRE_SEMANA = LocalTime.of(23, 30);
     private static final LocalTime ULTIMA_FIN_DE_SEMANA = LocalTime.of(0, 30);
 
@@ -69,37 +70,36 @@ public class ProgramadorDeFunciones {
         List<Funcion> nuevas = new ArrayList<>();
         for (LocalDate fecha = desde; !fecha.isAfter(hasta) && !cines.isEmpty(); fecha = fecha.plusDays(1)) {
             if (!diasProgramados.contains(fecha)) {
-                nuevas.addAll(programarDiaReducido(cines, fecha, funcionesDelDia(ChronoUnit.DAYS.between(hoy, fecha)), peliculas));
+                nuevas.addAll(fecha.isBefore(hoy)
+                    ? programarDiaPasado(cines, fecha, peliculas)
+                    : programarCartelera(cines, fecha, peliculas));
             }
         }
         return funcionRepository.saveAll(nuevas);
     }
 
-    private static int funcionesDelDia(long diasDesdeHoy) {
-        if (diasDesdeHoy == 0) {
-            return 8;
+    // Desde hoy, varias salas por cine con el dia completo: asi la cartelera tambien tiene variedad a la noche
+    private List<Funcion> programarCartelera(List<List<Sala>> cines, LocalDate fecha, List<Pelicula> peliculas) {
+        List<Funcion> funciones = new ArrayList<>();
+        for (List<Sala> salasDelCine : cines) {
+            for (int i = 0; i < Math.min(SALAS_POR_CINE, salasDelCine.size()); i++) {
+                Sala sala = salasDelCine.get((int) Math.floorMod(fecha.toEpochDay() + i, salasDelCine.size()));
+                funciones.addAll(programarDia(sala, fecha, peliculas));
+            }
         }
-        if (diasDesdeHoy == 1) {
-            return 6;
-        }
-        return diasDesdeHoy > 0 ? 2 : 1;
+        return funciones;
     }
 
-    private List<Funcion> programarDiaReducido(List<List<Sala>> cines, LocalDate fecha, int cantidad, List<Pelicula> peliculas) {
-        int rotacion = (int) Math.floorMod(fecha.toEpochDay(), cines.size());
-        List<Funcion> elegidas = new ArrayList<>();
-        for (int i = 0; i < cantidad; i++) {
-            List<Sala> salasDelCine = cines.get((rotacion + i) % cines.size());
-            int vuelta = i / cines.size();
-            Sala sala = salasDelCine.get((int) Math.floorMod(fecha.toEpochDay() + vuelta * 2L, salasDelCine.size()));
-            List<Funcion> delDia = programarDia(sala, fecha, peliculas);
-            if (delDia.isEmpty()) {
-                continue;
-            }
-            boolean noche = vuelta > 0 || (cantidad <= 2 && fecha.toEpochDay() % 2 == 0);
-            elegidas.add(noche ? delDia.get(delDia.size() - 1) : delDia.get(Math.min(1, delDia.size() - 1)));
+    // Los dias pasados no se ven en la cartelera: alcanza con una funcion por dia para el historial de ventas
+    private List<Funcion> programarDiaPasado(List<List<Sala>> cines, LocalDate fecha, List<Pelicula> peliculas) {
+        List<Sala> salasDelCine = cines.get((int) Math.floorMod(fecha.toEpochDay(), cines.size()));
+        Sala sala = salasDelCine.get((int) Math.floorMod(fecha.toEpochDay(), salasDelCine.size()));
+        List<Funcion> delDia = programarDia(sala, fecha, peliculas);
+        if (delDia.isEmpty()) {
+            return delDia;
         }
-        return elegidas;
+        boolean noche = fecha.toEpochDay() % 2 == 0;
+        return List.of(delDia.get(noche ? delDia.size() - 1 : Math.min(1, delDia.size() - 1)));
     }
 
     private static LocalDate diaDeProgramacion(LocalDateTime inicio) {
