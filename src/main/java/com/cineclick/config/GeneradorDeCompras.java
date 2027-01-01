@@ -60,6 +60,7 @@ public class GeneradorDeCompras {
 
     private static final Logger log = LoggerFactory.getLogger(GeneradorDeCompras.class);
     private static final int COMPRAS_OBJETIVO = 500;
+    private static final int COMPRAS_MINIMAS_AL_AZAR = 350;
     private static final double PROBABILIDAD_CANCELADA = 0.2;
     private static final double PROBABILIDAD_ARREPENTIDA = 0.015;
     private static final double PROBABILIDAD_PROMO = 0.15;
@@ -78,6 +79,7 @@ public class GeneradorDeCompras {
     private Random azar;
     private LocalDateTime ahora;
     private LocalDateTime inicioPeriodo;
+    private double pesoDesdeHoy;
     private final Map<Long, List<Butaca>> butacasPorSala = new HashMap<>();
     private final Map<Long, Set<Long>> ocupadas = new HashMap<>();
     private final Set<String> codigos = new HashSet<>();
@@ -93,11 +95,15 @@ public class GeneradorDeCompras {
         ahora = momento;
         inicioPeriodo = ahora.toLocalDate().minusDays(21).atStartOfDay();
         List<Funcion> todas = funciones.stream().sorted(Comparator.comparing(Funcion::getFechaHoraInicio).thenComparing(Funcion::getId)).toList();
+        // Desde hoy hay muchas mas funciones por dia que en el historial: en total pesan lo mismo, para no dejarlo sin ventas
+        long pasadas = todas.stream().filter(f -> f.getFechaHoraInicio().toLocalDate().isBefore(ahora.toLocalDate())).count();
+        pesoDesdeHoy = (double) Math.max(1, pasadas) / Math.max(1, todas.size() - pasadas);
         List<Cliente> bienvenida = clientes.genericos().subList(clientes.genericos().size() - 6, clientes.genericos().size());
         List<Cliente> pool = clientes.genericos().subList(0, clientes.genericos().size() - 6);
 
         comprasConPromocion(todas, pool, bienvenida, promociones);
         ocupacionDeHoyYManiana(todas, pool);
+        ventasBaseDeHoy(todas, pool);
         comprasDeLosClientesDemo(todas, clientes);
         comprasGenerales(todas, pool, promociones);
         entradasDeHoyEnCadaCine(todas, pool);
@@ -171,6 +177,15 @@ public class GeneradorDeCompras {
         Collections.shuffle(medias, azar);
         for (Funcion funcion : medias.subList(0, Math.min(8, medias.size()))) {
             llenar(funcion, 0.2 + azar.nextDouble() * 0.5, pool);
+        }
+    }
+
+    // Sin esto casi todas las funciones de hoy quedarian vacias y hundirian la ocupacion de las metricas
+    private void ventasBaseDeHoy(List<Funcion> funciones, List<Cliente> pool) {
+        for (Funcion funcion : funciones) {
+            if (funcion.getFechaHoraInicio().toLocalDate().equals(ahora.toLocalDate())) {
+                llenar(funcion, 0.06 + azar.nextDouble() * 0.16, pool);
+            }
         }
     }
 
@@ -253,7 +268,7 @@ public class GeneradorDeCompras {
 
     private void comprasGenerales(List<Funcion> funciones, List<Cliente> pool, Map<String, Promocion> promociones) {
         List<Promocion> abiertas = List.of(promociones.get("ESTRENO10"), promociones.get("LUNMIEVIE20"), promociones.get("MIERCOLES50"));
-        int faltan = Math.max(120, COMPRAS_OBJETIVO - compras.size());
+        int faltan = Math.max(COMPRAS_MINIMAS_AL_AZAR, COMPRAS_OBJETIVO - compras.size());
         for (int intento = 0; faltan > 0 && intento < faltan * 20; intento++) {
             Funcion funcion = elegirPonderado(funciones, this::pesoFuncion);
             LocalDateTime fecha = momentoDeCompra(funcion);
@@ -518,6 +533,9 @@ public class GeneradorDeCompras {
         DayOfWeek dia = funcion.getFechaHoraInicio().getDayOfWeek();
         if (dia == DayOfWeek.FRIDAY || dia == DayOfWeek.SATURDAY || dia == DayOfWeek.SUNDAY) {
             peso *= 1.6;
+        }
+        if (!funcion.getFechaHoraInicio().toLocalDate().isBefore(ahora.toLocalDate())) {
+            peso *= pesoDesdeHoy;
         }
         return peso * ProgramadorDeFunciones.peso(funcion.getPelicula(), funcion.getFechaHoraInicio().toLocalDate());
     }
